@@ -50,6 +50,39 @@
     </div>
   </section>
 
+  <!-- Android, opened from the laptop's QR code: the PhoneCam app or this page?
+       choice-app gets its intent:// href from app.js (a link, never a form: the CSP
+       has form-action 'none'). -->
+  <section id="screen-choice" class="screen screen-center" hidden>
+    <img class="logo" src="/static/icon-192.png" alt="" width="72" height="72">
+    <h1>How do you want to use this phone as a webcam?</h1>
+    <div class="choices">
+      <div class="choice">
+        <a id="choice-app" class="btn btn-primary btn-wide">Use the PhoneCam app (recommended)</a>
+        <p class="choice-text">Keeps sending video while you use other apps or lock the screen.</p>
+      </div>
+      <div class="choice">
+        <button id="choice-page" type="button" class="btn btn-wide">Use this browser page</button>
+        <p class="choice-text">Sends video only while this page stays open on the screen.</p>
+      </div>
+    </div>
+    <p class="fineprint">Don't have the app yet? Tap <b>Use the PhoneCam app</b>: if it isn't installed, a page shows how to install it from your laptop.</p>
+  </section>
+
+  <!-- Android, after choosing the app: this page then never pairs, connects or uses the
+       camera, so it can't take them away from the app (until "Use this page instead"). -->
+  <section id="screen-app" class="screen screen-center" hidden>
+    <img class="logo" src="/static/icon-192.png" alt="" width="72" height="72">
+    <h1>Use the PhoneCam app</h1>
+    <p class="screen-text">You chose the PhoneCam app. This page stays off, so it doesn't take the camera or the laptop connection away from the app.</p>
+    <a id="app-continue" class="btn btn-primary btn-wide" hidden>Continue in the PhoneCam app</a>
+    <div id="app-no-code" class="pair-help" hidden>
+      <p class="screen-text">Open the PhoneCam app on this phone, from the home screen or the list of apps.</p>
+      <p class="fineprint">Not installed yet? <a href="/static/app.html">Install the PhoneCam app</a>.</p>
+    </div>
+    <button id="app-use-page" type="button" class="btn btn-wide">Use this page instead</button>
+  </section>
+
   <!-- Paired: preview and controls. -->
   <main id="screen-main" class="screen main" hidden>
     <header class="topbar">
@@ -75,6 +108,11 @@
 
     <section class="panel" aria-label="Controls">
       <div id="notices" class="notices" hidden></div>
+      <!-- Android only (app.js); dismissing it is remembered. -->
+      <p id="tip-app" class="tip tip-app" hidden>
+        <span>The PhoneCam app keeps sending video while you use other apps. <a href="/static/app.html">Get the app</a></span>
+        <button id="tip-app-close" type="button" class="btn notice-close" aria-label="Dismiss tip">&times;</button>
+      </p>
       <p id="status-line" class="status-line">Camera is off</p>
       <p id="tip-choppy" class="tip" hidden>Picture choppy? Your phone may be busy or warm. Tap Settings and pick a lower frame rate (24 or 15) or the Data saver quality. Plugging the phone in and closing other apps also helps.</p>
       <p id="tip" class="tip" hidden>Turn your phone sideways for a full-width picture. If the picture on the laptop turns sideways, turn on Auto-rotate or tap Rotate.</p>

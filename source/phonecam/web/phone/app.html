@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0f14">
+  <meta name="format-detection" content="telephone=no">
+  <title>Install the PhoneCam app</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+  <link rel="stylesheet" href="/static/style.css">
+  <!-- Strict Content-Security-Policy: no inline scripts, styles or event handlers anywhere.
+       The pairing code and fingerprint arrive in the #hash; app-install.js moves them into
+       sessionStorage at once and never sends them to the laptop. -->
+  <script src="/static/app-install.js" defer></script>
+</head>
+<body>
+
+  <main class="screen screen-center install">
+    <header class="install-head">
+      <img class="logo" src="/static/icon-192.png" alt="" width="72" height="72">
+      <h1>Install the PhoneCam app</h1>
+      <p class="screen-text">The PhoneCam app keeps sending video to your laptop while you use other apps or lock the screen.</p>
+    </header>
+
+    <section class="install-step" aria-labelledby="step1-title">
+      <h2 id="step1-title"><span class="step-number" aria-hidden="true">1</span>Download the app</h2>
+      <a id="apk-link" class="btn btn-primary btn-wide" href="/app/PhoneCam.apk" download="PhoneCam.apk">Download PhoneCam.apk<span id="apk-size"></span></a>
+      <p id="apk-missing" class="message message-error" role="alert" hidden>This laptop has no PhoneCam app to download. Update PhoneCam on the laptop, or keep using the browser page for now.</p>
+      <p class="fineprint">Needs Android 8 or newer.</p>
+    </section>
+
+    <section class="install-step" aria-labelledby="step2-title">
+      <h2 id="step2-title"><span class="step-number" aria-hidden="true">2</span>Install it</h2>
+      <p>Chrome may warn that the file could be harmful: choose to download it anyway (for example <b>Download anyway</b>). Tap <b>Open</b>.</p>
+      <p>If Android says it can't install apps from this source, tap <b>Settings</b>, turn on <b>Allow from this source</b>, go back and tap <b>Install</b>.</p>
+      <p>If Google Play Protect shows a message, choose the option that installs the app anyway (the wording varies, for example <b>Install anyway</b> or <b>Install without scanning</b>).</p>
+      <p class="fineprint">Do this only for PhoneCam.apk downloaded from your own laptop.</p>
+    </section>
+
+    <section class="install-step" aria-labelledby="step3-title">
+      <h2 id="step3-title"><span class="step-number" aria-hidden="true">3</span>Open the PhoneCam app</h2>
+      <!-- Shown while this tab has a fresh pairing code (open-app gets its intent:// href
+           from app-install.js). -->
+      <div id="open-with-code" hidden>
+        <a id="open-app" class="btn btn-primary btn-wide">Open the PhoneCam app</a>
+        <p id="open-failed" class="message" role="status" hidden>The app didn't open. Install it first (steps 1 and 2), then tap <b>Open the PhoneCam app</b> again.</p>
+        <p>Codes from <b>Pair a phone</b> last 3 minutes, often less than an install takes. If the app says the code has expired, click <b>Pair a phone</b> on the laptop, scan the new code and tap <b>Use the PhoneCam app</b> (it's installed now).</p>
+      </div>
+      <!-- Opened without a code (from the tip on the PhoneCam page), or without JavaScript. -->
+      <div id="open-no-code">
+        <p>After installing, pair the app with your laptop: on the laptop, click <b>Pair a phone</b>, scan the code with this phone's camera and tap <b>Use the PhoneCam app</b>.</p>
+        <p class="fineprint">On a tablet, if <b>Use the PhoneCam app</b> doesn't appear after scanning, turn off <b>Desktop site</b> in Chrome's menu, then click <b>Pair a phone</b> on the laptop again and scan the new code.</p>
+      </div>
+    </section>
+
+    <p class="fineprint">Want to use the browser page instead? <a href="/">Go back to the PhoneCam page</a>. If it shows <b>Use this page instead</b>, tap it; you may need to scan the code on the laptop again.</p>
+  </main>
+
+</body>
+</html>

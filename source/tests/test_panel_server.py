@@ -7,7 +7,10 @@ PowerShell, no Startup-folder writes.
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
+import hashlib
+import re
 import sys
 import threading
 import time
@@ -87,6 +90,12 @@ class FakeHub:
 @dataclass
 class FakeCert:
     fingerprint: str = "AB:CD:EF:01"
+
+
+# A real-looking SHA-256 fingerprint (32 bytes) and its base64url form for the QR code.
+REAL_FP_BYTES = bytes(range(0xA0, 0xC0))
+REAL_FP_HEX = ":".join(f"{b:02X}" for b in REAL_FP_BYTES)
+REAL_FP_B64 = base64.urlsafe_b64encode(REAL_FP_BYTES).rstrip(b"=").decode("ascii")
 
 
 @dataclass
@@ -207,14 +216,15 @@ class Panel:
 
 @contextlib.asynccontextmanager
 async def make_panel(cfg: Config | None = None,
-                     hooks: "panel_server.SetupHooks | None" = None) -> AsyncIterator[Panel]:
+                     hooks: "panel_server.SetupHooks | None" = None,
+                     cert: object | None = None) -> AsyncIterator[Panel]:
     state = AppState()
     cfg = cfg or Config()
     devices, pairing, hub = FakeDevices(), FakePairing(), FakeHub()
     port_holder = {"port": 0}
     quit_calls: list[int] = []
     app = build_panel_app(state=state, cfg=cfg, devices=devices, pairing=pairing, hub=hub,
-                          cert=FakeCert(), secret=SECRET, hostname="LAPTOP",
+                          cert=cert or FakeCert(), secret=SECRET, hostname="LAPTOP",
                           get_port=lambda: port_holder["port"],
                           on_quit=lambda: quit_calls.append(1), setup_hooks=hooks)
     server = TestServer(app, host="127.0.0.1")
@@ -413,6 +423,88 @@ async def test_first_time_pairing_code_is_made_automatically(fake_system):
         assert 590 <= s["pairing"]["expires_in"] <= 600
         r = await p.client.get("/api/qr.svg", headers=p.auth())
         assert r.status == 200
+
+
+# ------------------------------------------------- fingerprint in the QR code (Android app)
+
+def test_fingerprint_for_qr_is_base64url_of_the_32_bytes():
+    fp = panel_server.fingerprint_for_qr(REAL_FP_HEX)
+    assert fp == REAL_FP_B64
+    assert len(fp) == 43 and re.fullmatch(r"[A-Za-z0-9_-]{43}", fp)
+    assert "=" not in fp
+    assert base64.urlsafe_b64decode(fp + "=") == REAL_FP_BYTES
+    # Lower case and no colons describe the same bytes.
+    assert panel_server.fingerprint_for_qr(REAL_FP_HEX.lower()) == fp
+    assert panel_server.fingerprint_for_qr(REAL_FP_BYTES.hex()) == fp
+    # Bytes that need "-" and "_" in base64url (never "+" or "/").
+    special = panel_server.fingerprint_for_qr(":".join(["FB", "FF"] * 16))
+    assert special is not None and ("-" in special or "_" in special)
+    assert "+" not in special and "/" not in special
+
+
+@pytest.mark.parametrize("bad", [
+    "AB:CD:EF:01",                       # the fakes' short values
+    "AA:BB",
+    "",
+    REAL_FP_HEX + ":00",                 # 33 bytes
+    REAL_FP_HEX[3:],                     # 31 bytes
+    REAL_FP_HEX.replace("A0", "G0"),     # not hex
+    REAL_FP_HEX.replace(":", " "),       # bytes.fromhex would accept spaces; we don't
+    " " + REAL_FP_HEX,
+    None,
+    12345,
+])
+def test_fingerprint_for_qr_rejects_anything_but_a_sha256(bad):
+    assert panel_server.fingerprint_for_qr(bad) is None
+
+
+def test_fingerprint_for_qr_matches_the_real_certificate(tmp_path):
+    from cryptography import x509
+    from cryptography.hazmat.primitives.serialization import Encoding
+
+    from phonecam import security
+    cert = security.ensure_certificate(tmp_path / "tls")
+    der = x509.load_pem_x509_certificate(cert.cert_path.read_bytes()).public_bytes(Encoding.DER)
+    fp = panel_server.fingerprint_for_qr(cert.fingerprint)
+    assert base64.urlsafe_b64decode(fp + "=") == hashlib.sha256(der).digest()
+
+
+@pytest.mark.asyncio
+async def test_qr_url_carries_the_fingerprint(fake_system):
+    async with make_panel(cert=FakeCert(fingerprint=REAL_FP_HEX)) as p:
+        p.devices.devices = []                                  # first time: code made at once
+        s = await (await p.client.get("/api/state", headers=p.auth())).json()
+        assert s["pairing"]["url"] == f"https://10.0.0.5:8443/#pair={CODE}&fp={REAL_FP_B64}"
+        # The address shown as text never has the code or the fingerprint.
+        assert s["pairing"]["address"] == "https://10.0.0.5:8443/"
+        assert s["cert_fingerprint"] == REAL_FP_HEX
+        # The phone page's regex still finds just the code.
+        fragment = s["pairing"]["url"].split("#", 1)[1]
+        assert re.match(r"^pair=([^&]*)", fragment).group(1) == CODE
+        r = await p.client.get("/api/qr.svg", headers=p.auth())
+        assert r.status == 200 and "<svg" in await r.text()
+
+        r = await p.client.post("/api/pairing/new", headers=p.post_headers())
+        data = await r.json()
+        assert data["url"] == f"https://10.0.0.5:8443/#pair=NEWCODE1&fp={REAL_FP_B64}"
+        assert data["id"] != s["pairing"]["id"]
+
+
+@pytest.mark.asyncio
+async def test_qr_url_without_a_usable_fingerprint_has_no_fp(fake_system):
+    async with make_panel(cert=FakeCert(fingerprint="AA:BB")) as p:
+        p.devices.devices = []
+        r = await p.client.get("/api/state", headers=p.auth())
+        assert r.status == 200
+        assert (await r.json())["pairing"]["url"] == f"https://10.0.0.5:8443/#pair={CODE}"
+
+
+@pytest.mark.asyncio
+async def test_panel_steps_mention_the_android_app(fake_system):
+    async with make_panel() as p:
+        r = await p.client.get(f"/?k={SECRET}")
+        body = await r.text()
+        assert "On Android, choose <b>Use the PhoneCam app</b> after scanning" in body
 
 
 @pytest.mark.asyncio

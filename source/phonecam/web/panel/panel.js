@@ -162,8 +162,8 @@
     };
     const subs = {
       live: "Video apps that use the PhoneCam camera are getting this picture.",
-      paused: name + " is connected, but its camera is off. Open the PhoneCam page on the phone and tap Start camera.",
-      waiting: "Open the PhoneCam page on your phone (scan the code) and keep it open during your call.",
+      paused: name + " is connected, but its camera is off. On the phone, open PhoneCam (the app or the page) and start the camera.",
+      waiting: "Open PhoneCam on your phone: the app, or scan the code to open the page (keep the page open during your call).",
     };
     const dots = { live: "dot-green", paused: "dot-amber", waiting: "dot-grey" };
     setText("status-title", titles[mode]);

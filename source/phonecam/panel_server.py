@@ -22,6 +22,7 @@ here too: setup runs ``system.run_setup`` (one UAC prompt) and then tells the ap
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import ipaddress
@@ -242,6 +243,27 @@ def _lookup_virtual_camera_name() -> str:
         return DEFAULT_VCAM_NAME
 
 
+_FINGERPRINT_HEX = re.compile(r"[0-9A-Fa-f]{64}")
+
+
+def fingerprint_for_qr(fingerprint: Any) -> str | None:
+    """The certificate fingerprint as it goes into the pairing QR code (``&fp=``).
+
+    ``fingerprint`` is ``CertInfo.fingerprint``, the SHA-256 of the certificate as
+    "AB:CD:…" hex pairs. Returns its 32 bytes as base64url without "=" padding
+    (43 characters), so the Android app can pin the laptop's certificate from its
+    first connection on. Returns None for anything that isn't exactly 32 bytes of
+    hex (the tests' fake certificates have short fingerprints): the QR code then
+    simply carries no fingerprint and the browser page works as before.
+    """
+    if not isinstance(fingerprint, str):
+        return None
+    digits = fingerprint.replace(":", "")
+    if not _FINGERPRINT_HEX.fullmatch(digits):
+        return None
+    return base64.urlsafe_b64encode(bytes.fromhex(digits)).rstrip(b"=").decode("ascii")
+
+
 @lru_cache(maxsize=8)
 def qr_svg(text: str) -> str:
     """QR code as an SVG path image: black on white, 2-module border."""
@@ -370,6 +392,12 @@ def build_panel_app(*, state: AppState, cfg: Config, devices: "DeviceStore",
         A code is created only when the user asks for one ("Pair a phone"), except
         while no phone is paired yet, so first-time setup stays one step. The shown
         address never contains the code; only the QR code does.
+
+        The QR URL is ``https://<ip>:<port>/#pair=<code>&fp=<fingerprint>``: the
+        fingerprint (base64url SHA-256 of the certificate, see fingerprint_for_qr)
+        lets the Android app pin the certificate. The phone page reads the code
+        with ``^#pair=([^&]*)``, so it is unaffected; ``&fp=`` is left out when the
+        certificate's fingerprint isn't a 32-byte SHA-256.
         """
         first_time = not devices.list()
         got = pairing.current() if first_time else pairing.peek()
@@ -383,6 +411,9 @@ def build_panel_app(*, state: AppState, cfg: Config, devices: "DeviceStore",
             expires_in = max(0, int(round(expires_at - time.time())))
             if address:
                 url = f"{address}#pair={code}"
+                fp = fingerprint_for_qr(cert.fingerprint)
+                if fp:
+                    url += f"&fp={fp}"
         key = hashlib.sha256(f"{url}|{code}".encode("utf-8")).hexdigest()[:16]
         return {"url": url, "address": address, "active": got is not None,
                 "first_time": first_time, "expires_in": expires_in, "id": key}

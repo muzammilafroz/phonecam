@@ -1,7 +1,8 @@
 """Phone-facing HTTPS server (aiohttp).
 
 Serves the phone web page, the pairing API and the frame WebSocket described
-in DESIGN.md ("WebSocket protocol", version 1). app.py binds it to
+in DESIGN.md ("WebSocket protocol", version 1), plus the Android app's APK
+(``GET /app/PhoneCam.apk``) so a phone can install it over the hotspot. app.py binds it to
 0.0.0.0:<cfg.port> with the TLS context from ``security.make_ssl_context``.
 
 Threading: everything here runs on the asyncio loop except JPEG handling,
@@ -51,6 +52,10 @@ HEARTBEAT_S = 15.0
 WS_CLOSE_TIMEOUT_S = 3.0           # how long to wait for the phone to answer a close
 DENIED_LOG_INTERVAL_S = 60.0       # log a blocked IP at most this often
 MAX_STATIC_BYTES = 8 * 1024 * 1024
+# The Android app (GET /app/PhoneCam.apk). It is a few MB and is streamed, never read
+# into memory whole; the cap only stops a wrong file from being offered to the phone.
+MAX_APK_BYTES = 64 * 1024 * 1024
+APK_CONTENT_TYPE = "application/vnd.android.package-archive"
 PROTOCOL_VERSION = 1
 
 # WebSocket close codes (see DESIGN.md)
@@ -545,6 +550,15 @@ def _read_static(web_dir: Path, name: str) -> bytes | None:
         return None
 
 
+def _apk_size(path: Path) -> int | None:
+    """Size in bytes of the Android app at ``path``; None if it is missing or not a
+    regular file. Blocking (stat): call it off the event loop."""
+    try:
+        return path.stat().st_size if path.is_file() else None
+    except OSError:
+        return None
+
+
 async def _read_body_limited(request: web.Request, limit: int) -> bytes | None:
     """Read the request body; None if it is larger than ``limit`` bytes.
     Does not trust Content-Length alone (chunked bodies have none)."""
@@ -563,12 +577,16 @@ async def _read_body_limited(request: web.Request, limit: int) -> bytes | None:
 def build_phone_app(*, state: AppState, devices: DeviceStore, pairing: PairingManager,
                     sink: VideoSink, peer_filter: PeerFilter, cfg: Config, hostname: str,
                     web_dir: Path | None = None,
-                    notify: Callable[[str], None] | None = None) -> web.Application:
+                    notify: Callable[[str], None] | None = None,
+                    apk_path: Path | None = None) -> web.Application:
     """The phone-facing aiohttp application. ``app["hub"]`` is its PhoneHub.
     ``web_dir`` overrides the folder with the phone page (tests). ``notify``
     shows a short message to the laptop's user (tray balloon): a new phone was
-    paired, or a different phone connected."""
+    paired, or a different phone connected. ``apk_path`` overrides the Android
+    app served at /app/PhoneCam.apk (tests; default
+    ``config.WEB_DIR / "android" / "PhoneCam.apk"``)."""
     web_dir = Path(web_dir) if web_dir is not None else config.WEB_DIR / "phone"
+    apk_path = Path(apk_path) if apk_path is not None else config.WEB_DIR / "android" / "PhoneCam.apk"
     hub = PhoneHub(state=state, devices=devices, sink=sink, cfg=cfg, hostname=hostname,
                    notify=notify)
     denied_log = _DeniedLog()
@@ -625,6 +643,31 @@ def build_phone_app(*, state: AppState, devices: DeviceStore, pairing: PairingMa
     async def info(_request: web.Request) -> web.StreamResponse:
         # No laptop name here: anyone who can reach the port may ask (no pairing yet).
         return _json({"app": APP_NAME, "version": __version__})
+
+    apk_oversize_logged = False
+
+    async def android_app(_request: web.Request) -> web.StreamResponse:
+        # The PhoneCam app for Android, installed over the hotspot from the phone page
+        # (web/phone/app.html). Needs no pairing, like the page itself: the peer filter
+        # already limits who can reach it. aiohttp answers HEAD on GET routes too
+        # (same headers, no body), which the page uses to show the download size.
+        nonlocal apk_oversize_logged
+        size = await asyncio.get_running_loop().run_in_executor(None, _apk_size, apk_path)
+        if size is not None and size > MAX_APK_BYTES:
+            if not apk_oversize_logged:             # once, not on every request
+                apk_oversize_logged = True
+                log.warning("%s is larger than %d MB; not serving it.", apk_path.name,
+                            MAX_APK_BYTES // (1024 * 1024))
+            size = None
+        if size is None:
+            return web.Response(status=404, text="The PhoneCam app isn't available from this laptop.\n")
+        # FileResponse streams the file in chunks instead of holding a copy per download
+        # (over TLS it reads them in the executor, off the event loop), answers HEAD
+        # without reading it, and supports Range, so Chrome can resume a broken download.
+        return web.FileResponse(apk_path, headers={
+            "Content-Type": APK_CONTENT_TYPE,
+            "Content-Disposition": 'attachment; filename="PhoneCam.apk"',
+        })
 
     async def pair(request: web.Request) -> web.StreamResponse:
         if not _origin_ok(request, required=False):
@@ -685,6 +728,7 @@ def build_phone_app(*, state: AppState, devices: DeviceStore, pairing: PairingMa
     app.router.add_get("/static/{name}", static)
     app.router.add_get("/manifest.webmanifest", manifest)
     app.router.add_get("/api/info", info)
+    app.router.add_get("/app/PhoneCam.apk", android_app)
     app.router.add_post("/api/pair", pair)
     app.router.add_get("/ws", websocket)
     return app
