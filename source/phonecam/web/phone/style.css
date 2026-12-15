@@ -1,0 +1,903 @@
+/* PhoneCam phone page.
+ *
+ * Dark theme, big tap targets (>= 48px), portrait and landscape layouts, and safe-area
+ * insets (index.html uses viewport-fit=cover). Loaded as a file because the page's
+ * Content-Security-Policy forbids inline styles; app.js only toggles classes and the
+ * `hidden` attribute. Keep this file ASCII-only.
+ */
+
+:root {
+  color-scheme: dark;
+  --bg: #0b0f14;
+  --surface: #151b23;
+  --surface-2: #1f2732;
+  --surface-3: #2a3441;
+  --border: #2c3644;
+  --text: #e8edf3;
+  --muted: #98a6b6;
+  --accent: #2f7cf6;
+  --accent-soft: rgba(47, 124, 246, 0.16);
+  --ok: #3ccf86;
+  --warn: #f3bd3b;
+  --bad: #f2766a;
+  --danger: #d9473b;
+  --radius: 14px;
+  --gap: 10px;
+  --pad-top: max(10px, env(safe-area-inset-top, 0px));
+  --pad-right: max(12px, env(safe-area-inset-right, 0px));
+  --pad-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  --pad-left: max(12px, env(safe-area-inset-left, 0px));
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* `hidden` must win over any display value set by a class below. */
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+}
+
+body {
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+b {
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------------ screens */
+
+.screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: var(--pad-top) var(--pad-right) var(--pad-bottom) var(--pad-left);
+}
+
+.screen-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  max-width: 540px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.logo {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+}
+
+.slow-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  opacity: 0;
+  animation: reveal 0.3s ease 6s forwards;
+}
+
+@keyframes reveal {
+  to {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------- pair screen */
+
+.busy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+
+.spinner {
+  width: 22px;
+  height: 22px;
+  border: 3px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.message {
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border-left: 4px solid var(--accent);
+  text-align: left;
+}
+
+.message-error {
+  background: rgba(242, 118, 106, 0.12);
+  border-left-color: var(--bad);
+}
+
+.pair-help {
+  width: 100%;
+  text-align: left;
+}
+
+.steps {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  min-height: 36px;
+  margin: 0 0 10px;
+  padding: 6px 0 0 48px;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  line-height: 34px;
+  text-align: center;
+}
+
+.fineprint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+/* ------------------------------------------------------------------ buttons */
+
+.btn {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  min-width: 48px;
+  margin: 0;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform 0.08s ease, filter 0.08s ease, background-color 0.15s ease;
+}
+
+.btn:active {
+  transform: scale(0.98);
+  filter: brightness(1.18);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+  filter: none;
+}
+
+.btn:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+.btn-text {
+  background: transparent;
+  color: var(--accent);
+  padding: 10px 8px;
+}
+
+.btn-wide {
+  width: 100%;
+}
+
+.btn-big {
+  width: 100%;
+  min-height: 58px;
+  font-size: 18px;
+  flex: none;
+}
+
+/* The primary button turns into a red "Stop" while the camera runs. */
+.btn-big.btn-stop {
+  background: var(--danger);
+}
+
+.btn-small {
+  min-height: 48px;
+  padding: 8px 16px;
+  font-size: 15px;
+}
+
+/* ------------------------------------------------------------- main screen */
+
+.main {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(140px, 1fr) auto;
+  grid-template-areas:
+    "top"
+    "preview"
+    "panel";
+  gap: var(--gap);
+  overflow: hidden;
+}
+
+.topbar {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.brand img {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+/* Long states ("Laptop not reachable - retrying in 8s") wrap to a second line on
+   narrow phones instead of hiding the countdown. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 68%;
+  padding: 6px 12px;
+  border-radius: 18px;
+  background: var(--surface-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.pill-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pill-text {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.pill-ok {
+  color: var(--ok);
+}
+
+.pill-wait {
+  color: var(--warn);
+}
+
+.pill-bad {
+  color: var(--bad);
+}
+
+.pill-off {
+  color: var(--muted);
+}
+
+/* Preview area: fills the free space; the stage inside keeps the output's 16:9 shape. */
+.preview {
+  grid-area: preview;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  width: min(100cqw, 100cqh * 16 / 9);
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: #000;
+  container-type: size;
+}
+
+/* Blurred sides behind the video (a 32x18 canvas scaled up = cheap blur). */
+.preview-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.55;
+}
+
+.video {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: translate(-50%, -50%);
+  background: transparent;
+}
+
+.stage.fill .video {
+  object-fit: cover;
+}
+
+/* For 90/270 degrees the video box is laid out with swapped sides, then turned. */
+.stage.r90 .video,
+.stage.r270 .video {
+  width: 100cqh;
+  height: 100cqw;
+}
+
+.stage.r90 .video {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.stage.r180 .video {
+  transform: translate(-50%, -50%) rotate(180deg);
+}
+
+.stage.r270 .video {
+  transform: translate(-50%, -50%) rotate(270deg);
+}
+
+/* Flip is applied after rotation, exactly like the canvas drawing in app.js. */
+.stage.flip .video {
+  transform: translate(-50%, -50%) scaleX(-1);
+}
+
+.stage.flip.r90 .video {
+  transform: translate(-50%, -50%) scaleX(-1) rotate(90deg);
+}
+
+.stage.flip.r180 .video {
+  transform: translate(-50%, -50%) scaleX(-1) rotate(180deg);
+}
+
+.stage.flip.r270 .video {
+  transform: translate(-50%, -50%) scaleX(-1) rotate(270deg);
+}
+
+.preview-empty {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  background: #06090d;
+  color: var(--muted);
+  text-align: center;
+}
+
+.test-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--warn);
+  color: #111;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+/* --------------------------------------------------------------- controls */
+
+.panel {
+  grid-area: panel;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-height: 0;
+  max-height: 62vh;
+  max-height: 62dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.status-line {
+  margin: 0;
+  min-height: 1.45em;
+  color: var(--muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.status-line.live {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.status-line.live::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #ff4b4b;
+  vertical-align: 1px;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.tip {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: #d3e3ff;
+  font-size: 14.5px;
+  text-align: center;
+}
+
+.zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 4px;
+}
+
+.zoom-row label {
+  font-weight: 600;
+}
+
+.zoom-row input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.zoom-value {
+  min-width: 3.2em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  flex: none;
+}
+
+.btn-action {
+  flex-direction: column;
+  gap: 3px;
+  min-height: 76px;
+  padding: 8px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.btn-action svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.btn-action small {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+/* ----------------------------------------------------------------- notices */
+
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: none;
+}
+
+.notice {
+  position: relative;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border-left: 4px solid var(--accent);
+  background: var(--surface);
+  font-size: 14.5px;
+}
+
+.notice-error {
+  border-left-color: var(--bad);
+}
+
+.notice-warn {
+  border-left-color: var(--warn);
+}
+
+.notice-title {
+  margin: 0 0 4px;
+  padding-right: 36px;
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+.notice-text {
+  margin: 0 0 6px;
+  color: #cdd6e0;
+}
+
+.notice-text:last-child {
+  margin-bottom: 0;
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.notice-close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+}
+
+/* ------------------------------------------------------------ settings sheet */
+
+.sheet-backdrop {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  max-width: 640px;
+  max-height: 88vh;
+  max-height: 88dvh;
+  margin: 0 auto;
+  border-radius: 18px 18px 0 0;
+  background: var(--surface);
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55);
+  animation: sheet-in 0.18s ease-out;
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px var(--pad-right) 8px var(--pad-left);
+  border-bottom: 1px solid var(--border);
+}
+
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px var(--pad-right) var(--pad-bottom) var(--pad-left);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* 16px text stops iOS from zooming in when a select gets focus. */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 10px 40px 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2398a6b6' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.switch {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 54px;
+  height: 32px;
+  margin: 0;
+  border-radius: 16px;
+  background: #3c4756;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.switch::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s ease;
+}
+
+.switch:checked {
+  background: var(--accent);
+}
+
+.switch:checked::before {
+  transform: translateX(22px);
+}
+
+.forget {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.confirm {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(217, 71, 59, 0.12);
+}
+
+.confirm p {
+  margin: 0 0 10px;
+}
+
+.confirm-row {
+  display: flex;
+  gap: 10px;
+}
+
+.confirm-row .btn {
+  flex: 1;
+}
+
+.about {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ---------------------------------------------------------------- dim mode */
+
+.dim {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: max(24px, env(safe-area-inset-top, 0px)) 24px max(24px, env(safe-area-inset-bottom, 0px));
+  background: #000;
+  cursor: pointer;
+}
+
+/* The text moves now and then so nothing burns into an OLED screen. */
+.dim.pos-1 {
+  align-items: center;
+}
+
+.dim.pos-2 {
+  align-items: flex-start;
+}
+
+.dim-text {
+  margin: 0;
+  color: #3d3d3d;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ---------------------------------------------------- landscape (phone held sideways) */
+
+@media (orientation: landscape) and (max-height: 600px) {
+  :root {
+    --gap: 8px;
+  }
+
+  .main {
+    grid-template-columns: minmax(0, 1fr) minmax(250px, 36%);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "top top"
+      "preview panel";
+  }
+
+  .topbar {
+    min-height: 40px;
+  }
+
+  .panel {
+    max-height: none;
+  }
+
+  .actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .btn-action {
+    min-height: 64px;
+  }
+
+  .btn-big {
+    min-height: 52px;
+  }
+
+  .sheet {
+    max-height: 94vh;
+    max-height: 94dvh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .status-line.live::before,
+  .sheet {
+    animation: none;
+  }
+
+  .btn,
+  .switch,
+  .switch::before {
+    transition: none;
+  }
+}

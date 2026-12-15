@@ -1,0 +1,16 @@
+# Normalise line endings in the repository; Windows scripts keep CRLF, shell scripts LF.
+* text=auto
+*.sh text eol=lf
+gradlew text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files
+*.apk binary
+*.jar binary
+*.exe binary
+*.png binary
+*.ico binary
+*.jpg binary
+*.jpeg binary

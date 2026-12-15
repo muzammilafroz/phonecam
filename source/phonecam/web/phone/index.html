@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- viewport-fit=cover lets the page use the whole screen; style.css keeps content
+       inside the safe area (notch, rounded corners, gesture bar) with env(). -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0f14">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PhoneCam">
+  <meta name="format-detection" content="telephone=no">
+  <title>PhoneCam</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="stylesheet" href="/static/style.css">
+  <!-- Strict Content-Security-Policy: no inline scripts, styles or event handlers anywhere. -->
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+
+  <!-- Shown until app.js has started (and left in place if it cannot run). -->
+  <section id="screen-loading" class="screen screen-center">
+    <img class="logo" src="/static/icon-192.png" alt="" width="72" height="72">
+    <p>Loading PhoneCam…</p>
+    <p class="slow-hint">Still loading? Reload this page. PhoneCam needs an up-to-date Chrome (Android) or Safari (iPhone).</p>
+    <noscript><p class="message message-error">PhoneCam needs JavaScript. Please turn it on for this page.</p></noscript>
+  </section>
+
+  <!-- Not paired yet, pairing in progress, or pairing failed. -->
+  <section id="screen-pair" class="screen screen-center" hidden>
+    <img class="logo" src="/static/icon-192.png" alt="" width="72" height="72">
+    <h1 id="pair-title">Scan the QR code shown in PhoneCam on your laptop</h1>
+    <div id="pair-busy" class="busy" hidden>
+      <span class="spinner" aria-hidden="true"></span>
+      <span>Pairing with your laptop…</span>
+    </div>
+    <p id="pair-message" class="message" role="alert" hidden></p>
+    <button id="pair-retry" type="button" class="btn btn-primary btn-wide" hidden>Try again</button>
+    <div id="pair-help" class="pair-help">
+      <ol class="steps">
+        <li>On the laptop, open PhoneCam from the Start menu (or from its camera icon near the clock: click the ^ arrow there to see hidden icons).</li>
+        <li>Make sure the laptop is connected to this phone's Wi-Fi hotspot.</li>
+        <li>If no QR code is shown, click <b>Pair a phone</b>. Scan the QR code with this phone's camera and open the link.</li>
+      </ol>
+      <p class="fineprint">A “connection is not private” warning appears because your laptop made its own certificate. It shows the first time on each new laptop address (for example after your phone restarts) and again about once a week. Accept it only while the laptop is connected to this phone's hotspot and the address matches the one shown in the PhoneCam window. Never accept it on other Wi-Fi. Tap <b>Advanced → Proceed</b> (Chrome) or <b>Show Details → visit this website</b> (Safari).</p>
+    </div>
+  </section>
+
+  <!-- Paired: preview and controls. -->
+  <main id="screen-main" class="screen main" hidden>
+    <header class="topbar">
+      <span class="brand"><img src="/static/icon-192.png" alt="" width="28" height="28">PhoneCam</span>
+      <span id="pill" class="pill pill-wait"><span class="pill-dot" aria-hidden="true"></span><span id="pill-text" class="pill-text">Connecting…</span></span>
+    </header>
+
+    <section class="preview" aria-label="Camera preview">
+      <!-- The stage has the laptop's picture shape (16:9). The video is rotated and
+           flipped with classes so the preview matches what the laptop receives. -->
+      <div id="stage" class="stage r0">
+        <canvas id="preview-bg" class="preview-bg" width="32" height="18" hidden></canvas>
+        <video id="video" class="video" playsinline muted autoplay></video>
+        <div id="preview-empty" class="preview-empty">
+          <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M3 7h3l2-3h8l2 3h3v12H3z"/><circle cx="12" cy="13" r="3.5"/><path d="M3 3l18 18"/>
+          </svg>
+          <span id="preview-empty-text">Camera is off</span>
+        </div>
+        <span id="test-badge" class="test-badge" hidden>TEST PATTERN</span>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Controls">
+      <div id="notices" class="notices" hidden></div>
+      <p id="status-line" class="status-line">Camera is off</p>
+      <p id="tip-choppy" class="tip" hidden>Picture choppy? Your phone may be busy or warm. Tap Settings and pick a lower frame rate (24 or 15) or the Data saver quality. Plugging the phone in and closing other apps also helps.</p>
+      <p id="tip" class="tip" hidden>Turn your phone sideways for a full-width picture. If the picture on the laptop turns sideways, turn on Auto-rotate or tap Rotate.</p>
+      <div id="zoom-row" class="zoom-row" hidden>
+        <label for="zoom">Zoom</label>
+        <input id="zoom" type="range" min="1" max="2" step="0.1" value="1">
+        <span id="zoom-value" class="zoom-value">1.0×</span>
+      </div>
+      <button id="btn-start" type="button" class="btn btn-primary btn-big">Start camera</button>
+      <div class="actions">
+        <button id="btn-switch" type="button" class="btn btn-action">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M3 8h3l2-3h8l2 3h3v11H3z"/><path d="M9 13.5a3 3 0 0 1 5-2.2"/><path d="M15 12.5a3 3 0 0 1-5 2.2"/><path d="M14 9.5v2h-2"/><path d="M10 16.5v-2h2"/>
+          </svg>
+          <span>Switch camera</span>
+          <small id="switch-value">Back</small>
+        </button>
+        <button id="btn-rotate" type="button" class="btn btn-action">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>
+          </svg>
+          <span>Rotate</span>
+          <small id="rotate-value">0°</small>
+        </button>
+        <button id="btn-dim" type="button" class="btn btn-action">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.5 6.5 0 0 0 10 10z"/>
+          </svg>
+          <span>Dim screen</span>
+        </button>
+        <button id="btn-settings" type="button" class="btn btn-action">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M4 6h9"/><path d="M19 6h1"/><circle cx="16" cy="6" r="2.5"/><path d="M4 12h3"/><path d="M13 12h7"/><circle cx="10" cy="12" r="2.5"/><path d="M4 18h11"/><circle cx="18" cy="18" r="2.5"/>
+          </svg>
+          <span>Settings</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings sheet (slides up from the bottom). -->
+  <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+  <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+    <header class="sheet-head">
+      <h2 id="sheet-title">Settings</h2>
+      <button id="sheet-close" type="button" class="btn btn-text">Done</button>
+    </header>
+    <div class="sheet-body">
+      <label class="field">
+        <span class="field-label">Camera</span>
+        <select id="set-camera"></select>
+      </label>
+      <label class="field">
+        <span class="field-label">Frame rate</span>
+        <select id="set-fps"></select>
+      </label>
+      <label class="field">
+        <span class="field-label">Picture quality</span>
+        <select id="set-quality">
+          <option value="saver">Data saver</option>
+          <option value="balanced">Balanced</option>
+          <option value="best">Best</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">Framing</span>
+        <select id="set-framing">
+          <option value="blur">Fit with blurred sides</option>
+          <option value="bars">Fit with black bars</option>
+          <option value="fill">Fill (crop)</option>
+        </select>
+      </label>
+      <label class="toggle">
+        <span>Flip horizontally</span>
+        <input id="set-flip" type="checkbox" class="switch">
+      </label>
+      <label class="toggle">
+        <span>Auto-start camera when this page opens</span>
+        <input id="set-autostart" type="checkbox" class="switch">
+      </label>
+      <label class="toggle">
+        <span>Keep screen awake while streaming</span>
+        <input id="set-keepawake" type="checkbox" class="switch">
+      </label>
+
+      <div class="forget">
+        <p id="paired-info" class="fineprint"></p>
+        <button id="btn-forget" type="button" class="btn btn-danger btn-wide">Forget this laptop</button>
+        <div id="forget-confirm" class="confirm" hidden>
+          <p id="forget-text"></p>
+          <div class="confirm-row">
+            <button id="forget-cancel" type="button" class="btn">Cancel</button>
+            <button id="forget-yes" type="button" class="btn btn-danger">Forget</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="about"><b>Private by design.</b> Video goes only to your laptop over your own Wi-Fi, encrypted. Nothing is recorded.</p>
+    </div>
+  </section>
+
+  <!-- Dim mode: black screen, streaming continues. Tap anywhere to come back. -->
+  <div id="dim" class="dim" hidden>
+    <p id="dim-text" class="dim-text">Tap to show controls</p>
+  </div>
+
+</body>
+</html>

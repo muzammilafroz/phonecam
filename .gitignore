@@ -1,0 +1,25 @@
+# The built app is not stored in git: build it with source\build_exe.ps1
+/PhoneCam.exe
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+dist/
+*.spec
+
+# Android build output and secrets (never commit signing keys)
+.gradle/
+build/
+local.properties
+*.jks
+*.keystore
+*.p12
+
+# Editors and operating systems
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store

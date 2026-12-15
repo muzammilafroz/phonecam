@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>PhoneCam</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/panel.css">
+  <script src="/static/panel.js" defer></script>
+</head>
+<body>
+  <div id="banner-expired" class="banner banner-error" role="alert" hidden>
+    This window has expired — open PhoneCam again from the Start menu or its tray icon.
+  </div>
+  <div id="banner-offline" class="banner banner-warn" role="alert" hidden>
+    PhoneCam isn't responding. If you quit it, start it again from the Start menu.
+  </div>
+  <div id="banner-quit" class="banner banner-info" role="status" hidden>
+    PhoneCam has quit. You can close this window.
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand-icon" src="/favicon.ico" alt="">
+      <span>PhoneCam</span>
+    </div>
+    <span id="top-pill" class="pill pill-grey">Starting…</span>
+  </header>
+
+  <!-- 0. First-run setup (shown only while it is needed) -->
+  <section id="setup-card" class="setup-wrap" aria-labelledby="setup-title" hidden>
+    <div class="card card-setup">
+      <h2 id="setup-title">Finish setting up PhoneCam</h2>
+      <p id="setup-reason" class="setup-reason"></p>
+      <div id="setup-location" class="alert alert-ok warn" hidden>
+        <b>Better first: move the PhoneCam folder.</b> PhoneCam.exe is
+        <span id="setup-location-why"></span>. Its shortcuts, sign-in start and firewall rule
+        point into this folder, so if the folder is cleaned up or moved, PhoneCam silently stops
+        working. Quit PhoneCam, move the whole PhoneCam folder (PhoneCam.exe, README.md and the
+        source folder) to a permanent place of your own, for example
+        <b id="setup-location-suggest"></b>, start PhoneCam.exe from there and click Finish setup.
+      </div>
+      <p>One click does the rest:</p>
+      <ul class="setup-list">
+        <li>Lets your phone through Windows Firewall: only PhoneCam, only on port
+          <span id="setup-port">8443</span>, and only from devices on your local network
+          (like your phone's hotspot).</li>
+        <li id="setup-li-camera">Names the camera <b>Phone Camera (PhoneCam)</b>, so it's easy to
+          find in video apps (you can leave this out below).</li>
+        <li>Adds PhoneCam to the Start menu (and to the desktop if you like).</li>
+        <li>Windows will ask for permission once: click <b>Yes</b>. The prompt names
+          <b>Windows PowerShell</b> (Verified publisher: Microsoft Windows), which PhoneCam uses
+          for this step.</li>
+      </ul>
+      <label id="setup-rename-row" class="check"><input type="checkbox" id="setup-rename" checked>
+        <span>Name the camera <b>Phone Camera (PhoneCam)</b> in video apps</span></label>
+      <label id="setup-desktop-row" class="check"><input type="checkbox" id="setup-desktop" checked>
+        <span>Put a PhoneCam shortcut on the desktop</span></label>
+      <div class="setup-actions">
+        <button id="btn-setup" type="button" class="btn btn-primary">Finish setup</button>
+        <span id="setup-msg" class="msg small" role="status"></span>
+      </div>
+      <div id="setup-skip" class="setup-skip" hidden>
+        <button id="btn-skip" type="button" class="btn-link">Start without it</button>
+        <p class="muted small">PhoneCam then starts waiting for your phone without setting up
+          Windows Firewall. Windows may ask whether to allow PhoneCam: tick <b>Public networks</b>
+          too (your phone's hotspot counts as one), then click <b>Allow</b>. If you click Cancel
+          there, Windows blocks your phone until you click Finish setup.</p>
+      </div>
+    </div>
+  </section>
+  <div id="setup-done" class="setup-wrap" role="status" hidden>
+    <div id="setup-done-box" class="alert alert-ok setup-done">
+      <span id="setup-done-text"></span>
+      <button id="btn-setup-done" type="button" class="btn btn-small">OK</button>
+    </div>
+  </div>
+
+  <main class="layout">
+    <div class="column">
+      <!-- 1. Status -->
+      <section class="card" aria-labelledby="status-title">
+        <div id="server-error" class="alert alert-error" role="alert" hidden></div>
+        <div class="status-head">
+          <span id="status-dot" class="dot dot-grey" aria-hidden="true"></span>
+          <div>
+            <h2 id="status-title" class="status-title">Waiting for your phone</h2>
+            <p id="status-sub" class="muted">Scan the code on the right with your phone to start.</p>
+          </div>
+        </div>
+        <div class="preview" id="preview-box">
+          <img id="preview" alt="Live picture from your phone" hidden>
+          <div id="preview-empty" class="preview-empty">The phone's picture will show here.</div>
+        </div>
+        <dl class="stats">
+          <div><dt>Frame rate</dt><dd id="stat-fps">—</dd></div>
+          <div><dt>Data</dt><dd id="stat-kbps">—</dd></div>
+          <div><dt>Picture size</dt><dd id="stat-size">—</dd></div>
+          <div><dt>Phone address</dt><dd id="stat-ip">—</dd></div>
+        </dl>
+        <p id="stat-camera" class="muted small" hidden></p>
+      </section>
+
+      <!-- 2. Use it in your video app -->
+      <section class="card" aria-labelledby="use-title">
+        <h2 id="use-title">Use it in your video app</h2>
+        <div id="vcam-error" class="alert alert-error" role="alert" hidden></div>
+        <p>
+          In Zoom, Teams, Google Meet, Discord, OBS… open the camera settings and pick the
+          camera named <strong id="vcam-name" class="nowrap">OBS Virtual Camera</strong>.
+        </p>
+        <p id="vcam-status" class="muted small"></p>
+        <p class="note">
+          The Windows Camera app can't see this kind of camera. That's normal: test it in
+          your video app instead.
+        </p>
+      </section>
+    </div>
+
+    <div class="column">
+      <!-- 3. Connect your phone -->
+      <section class="card" aria-labelledby="connect-title">
+        <h2 id="connect-title">Connect your phone</h2>
+        <div id="setup-warning" class="alert alert-warn" role="alert" hidden>
+          Your phone can't connect yet: click <b>Finish setup</b> at the top of this window first.
+        </div>
+        <div id="net-warning" class="alert alert-warn" role="alert" hidden>
+          This laptop isn't connected to a network. Turn on your phone's Wi-Fi hotspot and
+          connect this laptop to it; the code appears here once it's connected.
+        </div>
+        <div class="connect">
+          <div class="qr-box">
+            <img id="qr" class="qr" alt="QR code to open PhoneCam on your phone" hidden>
+            <div class="qr-pair">
+              <div id="qr-empty" class="qr-empty">No code yet</div>
+              <button id="btn-pair" type="button" class="btn" hidden>Pair a phone</button>
+            </div>
+          </div>
+          <div class="connect-side">
+            <ol class="steps">
+              <li>Connect this laptop to your phone's hotspot <span class="muted">(the Wi-Fi network shown below should be your phone's hotspot)</span>.</li>
+              <li>Click <b>Pair a phone</b> if no code is shown, then scan the code with your phone's camera. Each code works once, for a few minutes.</li>
+              <li>If you see <em>“Your connection is not private”</em>, tap <b>Advanced</b> → <b>Proceed</b>. Chrome shows this warning the first time on each new laptop address, and again about once a week. Accept it only while this laptop is connected to your phone's hotspot and the address matches the one shown below. Never accept it on other Wi-Fi.</li>
+              <li>Allow the camera when the phone asks.</li>
+            </ol>
+            <p class="expiry"><span id="pair-expiry" class="muted">…</span>
+              <button id="btn-new-code" type="button" class="btn btn-small" hidden>New code</button></p>
+          </div>
+        </div>
+        <p class="url-line"><span class="muted small">Phone page address (it must match the warning page):</span>
+          <code id="pair-url" class="url">—</code></p>
+        <p id="net-line" class="muted small"></p>
+        <p class="tip"><b>Tip:</b> in Chrome on the phone, tap ⋮ → <b>Add to Home screen</b> for one-tap start next time. After your phone restarts, the laptop usually gets a new address and that icon stops working: pair again, add the icon again, delete the old one, and remove the old entry under Paired phones.</p>
+      </section>
+
+      <!-- 4. Paired phones -->
+      <section class="card" aria-labelledby="devices-title">
+        <h2 id="devices-title">Paired phones</h2>
+        <ul id="devices" class="devices"></ul>
+        <p id="devices-empty" class="muted" hidden>No phones paired yet. Scan the code above to pair one.</p>
+        <p id="devices-msg" class="msg small" role="status"></p>
+      </section>
+
+      <!-- 5. Settings -->
+      <section class="card" aria-labelledby="settings-title">
+        <h2 id="settings-title">Settings</h2>
+
+        <div class="setting">
+          <div class="setting-text">
+            <label for="toggle-default" class="setting-name">Make the phone my default camera</label>
+            <p class="muted small">
+              Windows has no "default camera" setting, so this turns off the laptop's built-in
+              webcam and apps use the phone instead. Windows will ask for administrator
+              permission. The webcam stays off while PhoneCam isn't running: switch this off (or
+              choose to turn it back on when you quit PhoneCam) to get it back.
+            </p>
+            <p id="builtin-cams" class="muted small"></p>
+            <p id="default-msg" class="msg small" role="status"></p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggle-default">
+            <span class="slider" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="setting">
+          <div class="setting-text">
+            <label for="toggle-autostart" class="setting-name">Start PhoneCam when I sign in</label>
+            <p class="muted small">PhoneCam starts quietly in the tray, ready for your phone.</p>
+            <p id="autostart-msg" class="msg small" role="status"></p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggle-autostart">
+            <span class="slider" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="setting">
+          <div class="setting-text">
+            <label for="toggle-lan" class="setting-name">Allow phones on the same Wi-Fi</label>
+            <p class="muted small">
+              Off (recommended): only the phone whose hotspot this laptop is connected to can
+              open PhoneCam. On: any device on the same Wi-Fi network can open the PhoneCam page
+              (it still needs a code from this window to pair). Turn it on only on your own home
+              Wi-Fi.
+            </p>
+            <p id="lan-msg" class="msg small" role="status"></p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggle-lan">
+            <span class="slider" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="setting setting-firewall">
+          <div class="setting-text">
+            <span class="setting-name">Windows Firewall</span>
+            <p id="firewall-msg" class="small">Checking…</p>
+            <div id="firewall-hint" class="firewall-actions" hidden>
+              <button id="btn-fix" type="button" class="btn btn-small btn-primary">Fix</button>
+              <span class="small hint">Lets your phone through Windows Firewall. Windows will ask for
+                permission once: click Yes.</span>
+            </div>
+            <p id="firewall-fix-msg" class="msg small" role="status"></p>
+          </div>
+          <span id="firewall-dot" class="dot dot-grey" aria-hidden="true"></span>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- 6. Footer -->
+  <footer class="footer">
+    <div class="footer-info">
+      <div><span class="muted">Certificate fingerprint (SHA-256):</span>
+        <code id="fingerprint" class="fingerprint">—</code></div>
+      <div class="muted"><span id="version">PhoneCam</span></div>
+    </div>
+    <div class="footer-actions">
+      <span id="footer-msg" class="msg small" role="status"></span>
+      <button id="btn-uninstall" type="button" class="btn btn-quiet">Uninstall PhoneCam…</button>
+      <button id="btn-quit" type="button" class="btn btn-danger">Quit PhoneCam</button>
+    </div>
+  </footer>
+</body>
+</html>
