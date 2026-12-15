@@ -110,10 +110,10 @@ def test_write_icon(tmp_path):
 def test_card_texts_with_url():
     cards = app.card_texts("https://10.42.7.35:8443/")
     assert cards["waiting"] == ("Waiting for your phone", [
-        "On your phone, open the PhoneCam page:", "https://10.42.7.35:8443",
-        "Keep that page open on your phone during the call."])
+        "On your phone, open PhoneCam (the app or this page):", "https://10.42.7.35:8443",
+        "Keep PhoneCam running on your phone during the call."])
     assert cards["paused"] == ("Phone camera paused",
-                               ["Open the PhoneCam page on your phone to continue."])
+                               ["Open PhoneCam on your phone to continue."])
 
 
 def test_card_texts_without_network():
@@ -124,8 +124,8 @@ def test_card_texts_without_network():
 
 def test_card_texts_say_when_the_laptop_camera_is_off():
     title, lines = app.card_texts("https://10.42.7.35:8443/", webcam_off=True)["waiting"]
-    assert lines[:3] == ["On your phone, open the PhoneCam page:", "https://10.42.7.35:8443",
-                         "Keep that page open on your phone during the call."]
+    assert lines[:3] == ["On your phone, open PhoneCam (the app or this page):", "https://10.42.7.35:8443",
+                         "Keep PhoneCam running on your phone during the call."]
     assert "own camera is turned off" in lines[3]
     assert "Make the phone my default camera" in lines[3]
     assert len(app.card_texts(None, webcam_off=False)["waiting"][1]) == 3
@@ -324,8 +324,8 @@ def test_selftest_with_fakes(fakes, capsys):
     output = fakes["vcam"].VCamOutput.instances[-1]
     assert output.stopped
     assert output.cards["waiting"] == ("card", "Waiting for your phone", (
-        "On your phone, open the PhoneCam page:", f"https://10.9.8.7:{port}",
-        "Keep that page open on your phone during the call."))
+        "On your phone, open PhoneCam (the app or this page):", f"https://10.9.8.7:{port}",
+        "Keep PhoneCam running on your phone during the call."))
     assert output.cards["paused"][1] == "Phone camera paused"
     assert FakeHub.instances[-1].closed == ["bye"]
     assert not panel_url_path().exists()              # removed on exit
@@ -685,7 +685,7 @@ def test_setup_gate_applies(monkeypatch):
 def test_card_texts_while_setup_is_needed():
     title, lines = app.card_texts("https://10.0.0.5:8443/", setup_needed=True)["waiting"]
     assert title == "Waiting for your phone"
-    assert lines == [app.SETUP_CARD_LINE, "Then open the PhoneCam page on your phone:",
+    assert lines == [app.SETUP_CARD_LINE, "Then open PhoneCam on your phone (the app or this page):",
                      "https://10.0.0.5:8443"]
 
 
@@ -818,7 +818,7 @@ def test_gated_start_waits_for_setup_then_listens(fakes, gated, monkeypatch, run
                                         {"rename_camera": False, "desktop_shortcut": False})
         seen["open_after"] = wait_for(lambda: port_open(port))
         seen["card_after"] = wait_for(
-            lambda: output.cards["waiting"][2][0] == "On your phone, open the PhoneCam page:")
+            lambda: output.cards["waiting"][2][0] == "On your phone, open PhoneCam (the app or this page):")
         state = session.request("GET", "/api/state")
         seen["state_after"] = (state["setup"]["gated"], state["setup_needed"])
         session.request("POST", "/api/quit")

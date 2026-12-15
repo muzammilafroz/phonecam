@@ -153,15 +153,15 @@ def card_texts(phone_url: str | None, webcam_off: bool = False,
     """
     shown = phone_url.rstrip("/") if phone_url else NO_NETWORK_LINE
     if setup_needed:
-        waiting = [SETUP_CARD_LINE, "Then open the PhoneCam page on your phone:", shown]
+        waiting = [SETUP_CARD_LINE, "Then open PhoneCam on your phone (the app or this page):", shown]
     else:
-        waiting = ["On your phone, open the PhoneCam page:", shown,
-                   "Keep that page open on your phone during the call."]
+        waiting = ["On your phone, open PhoneCam (the app or this page):", shown,
+                   "Keep PhoneCam running on your phone during the call."]
     if webcam_off:
         waiting.append(WEBCAM_OFF_LINE)
     return {
         "waiting": (WAITING_TITLE, waiting),
-        "paused": (PAUSED_TITLE, ["Open the PhoneCam page on your phone to continue."]),
+        "paused": (PAUSED_TITLE, ["Open PhoneCam on your phone to continue."]),
     }
 
 
