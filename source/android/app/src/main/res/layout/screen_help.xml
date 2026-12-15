@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    "Keep PhoneCam running" (brief 3.7, 5.6): notifications, the battery exemption, tips for the
+    phone's maker and a button to the app's settings page. An in-app sub-screen: Back returns.
+-->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/help_screen"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:fillViewport="true"
+    android:visibility="gone"
+    tools:visibility="visible">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/help_back"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/help_back"
+                android:src="@drawable/ic_arrow_back" />
+
+            <!-- tools:targetApi="28": accessibilityHeading exists from API 28 and is simply
+                 ignored on older versions (lint's UnusedAttribute). -->
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:accessibilityHeading="true"
+                android:text="@string/help_title"
+                android:textAppearance="@android:style/TextAppearance.Material.Headline"
+                tools:targetApi="28" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/PhoneCam.Body"
+            android:layout_marginTop="8dp"
+            android:text="@string/help_intro" />
+
+        <LinearLayout style="@style/PhoneCam.Card">
+
+            <TextView
+                style="@style/PhoneCam.CardTitle"
+                android:text="@string/help_notifications_title" />
+
+            <TextView
+                android:id="@+id/help_notifications_text"
+                style="@style/PhoneCam.Body" />
+
+            <Button
+                android:id="@+id/help_notification_settings"
+                style="@style/Widget.PhoneCam.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/notification_settings" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/PhoneCam.Card">
+
+            <TextView
+                style="@style/PhoneCam.CardTitle"
+                android:text="@string/help_battery_title" />
+
+            <TextView
+                android:id="@+id/help_battery_text"
+                style="@style/PhoneCam.Body" />
+
+            <Button
+                android:id="@+id/help_battery_button"
+                style="@style/Widget.PhoneCam.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/allow_background" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/PhoneCam.Card">
+
+            <TextView
+                android:id="@+id/help_tips_title"
+                style="@style/PhoneCam.CardTitle" />
+
+            <TextView
+                android:id="@+id/help_tips_text"
+                style="@style/PhoneCam.Body"
+                android:lineSpacingExtra="4dp" />
+
+            <Button
+                android:id="@+id/help_app_settings"
+                style="@style/Widget.PhoneCam.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/help_app_settings" />
+        </LinearLayout>
+
+        <LinearLayout
+            style="@style/PhoneCam.Card"
+            android:layout_marginBottom="8dp">
+
+            <TextView
+                style="@style/PhoneCam.CardTitle"
+                android:text="@string/help_general_title" />
+
+            <TextView
+                style="@style/PhoneCam.Body"
+                android:lineSpacingExtra="4dp"
+                android:text="@string/help_general" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

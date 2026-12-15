@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The preview never takes more than this much of the screen's height. -->
+    <dimen name="preview_max_height">240dp</dimen>
+    <!-- Content is centred and at most this wide on tablets, landscape and resized windows. -->
+    <dimen name="content_max_width">640dp</dimen>
+    <dimen name="screen_padding">16dp</dimen>
+</resources>

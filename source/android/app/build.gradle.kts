@@ -1,3 +1,5 @@
+import com.android.build.api.variant.HostTestBuilder
+
 plugins {
     alias(libs.plugins.android.application)
 }
@@ -35,6 +37,17 @@ android {
     lint {
         abortOnError = true
         checkReleaseBuilds = true
+        // targetSdk stays 36 on purpose (owner decision; brief 3.9): targeting 37 turns on
+        // Android 17's local network protection, which needs a new permission and flow.
+        disable += "OldTargetApi"
+    }
+}
+
+// AGP 9 creates JVM unit tests only for the tested build type (debug) by default. The release
+// checks (`:app:testReleaseUnitTest`) run them against the release variant too.
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        variant.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
     }
 }
 

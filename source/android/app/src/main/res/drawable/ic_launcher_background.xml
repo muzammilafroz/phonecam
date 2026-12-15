@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon's background: the blue gradient of the PhoneCam artwork, top to bottom. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:endColor="@color/launcher_background_bottom"
+        android:startColor="@color/launcher_background_top"
+        android:type="linear" />
+</shape>

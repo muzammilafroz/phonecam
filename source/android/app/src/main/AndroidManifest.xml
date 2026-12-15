@@ -1,16 +1,93 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Any camera will do (front-only devices and external cameras included). -->
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="true" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
+    <!-- Exactly these eight permissions (brief 5.7); tools/check_apk.py checks the final APK. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!--
+        androidx.core merges this signature permission in for ContextCompat.registerReceiver(…,
+        RECEIVER_NOT_EXPORTED) on old Android versions. PhoneCam registers no receivers at all
+        (notification actions are service intents), so both are removed (owner decision 3).
+    -->
+    <permission
+        android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        tools:node="remove" />
+    <uses-permission
+        android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        tools:node="remove" />
+
+    <!--
+        UnusedAttribute: enableOnBackInvokedCallback (predictive back) exists from API 33 and
+        is simply ignored on older versions; nothing else is suppressed here.
+    -->
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:supportsRtl="true">
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.PhoneCam"
+        tools:ignore="UnusedAttribute">
+
+        <!--
+            The only exported component. singleTop: a pairing link arriving while the app is
+            open goes to onNewIntent. No orientation lock (ignored on large screens anyway).
+        -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- phonecam://pair?h=…&p=…&c=…&f=… (Chrome's intent:// link with package= targets this). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="pair"
+                    android:scheme="phonecam" />
+            </intent-filter>
         </activity>
+
+        <!-- The camera foreground service (brief 3.1). Not exported: only the app starts it. -->
+        <service
+            android:name=".StreamService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
+
+        <!--
+            androidx.profileinstaller's receiver is exported (guarded by DUMP). Removed so that
+            MainActivity is the only exported component (owner decision 3); R8 still optimises
+            the release build, only adb-driven profile installation is lost.
+            MissingClass: lint looks for the class on the compile classpath, but profileinstaller
+            arrives only at runtime (through androidx.activity/core); this element only removes it.
+        -->
+        <receiver
+            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+            tools:ignore="MissingClass"
+            tools:node="remove" />
     </application>
 </manifest>

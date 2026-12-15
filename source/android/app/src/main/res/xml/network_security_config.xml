@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    No cleartext traffic at all, and no trusted certificate authorities: PhoneCam only talks to
+    the paired laptop over TLS, through its own trust manager that accepts exactly the pinned
+    certificate (core PinnedTls). An empty trust-anchors set means anything else that tried to
+    use the platform's default TLS trust would fail instead of trusting system CAs.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors />
+    </base-config>
+</network-security-config>

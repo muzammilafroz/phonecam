@@ -1,4 +1,224 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PhoneCam</string>
+
+    <!-- Notification channels -->
+    <string name="channel_streaming_name">Camera streaming</string>
+    <string name="channel_streaming_description">Shows while PhoneCam sends this phone\'s camera to your laptop.</string>
+    <string name="channel_alerts_name">PhoneCam alerts</string>
+    <string name="channel_alerts_description">Tells you when PhoneCam stopped sending video, and why.</string>
+
+    <!-- The ongoing notification -->
+    <string name="notification_public_text">PhoneCam is sending video</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_switch_camera">Switch camera</string>
+    <string name="action_stop">Stop</string>
+
+    <!-- Camera names (also shown on the laptop) -->
+    <string name="camera_label_back">Back camera</string>
+    <string name="camera_label_front">Front camera</string>
+
+    <!-- Status lines (notification and main screen; brief 5.2 / 5.6) -->
+    <string name="the_laptop">the laptop</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_camera_starting">Starting the camera…</string>
+    <string name="status_streaming">Sending camera to %1$s</string>
+    <string name="status_streaming_fps">Sending camera to %1$s · %2$d fps</string>
+    <string name="status_user_paused">Paused</string>
+    <string name="status_camera_in_use">Paused: camera in use by another app</string>
+    <string name="status_camera_retrying">Camera paused, retrying…</string>
+    <string name="status_camera_blocked">Camera blocked: open PhoneCam and tap Start</string>
+    <string name="status_camera_blocked_toggle">Camera blocked: open PhoneCam and tap Start. Also check that camera access is turned on in Quick Settings.</string>
+    <string name="status_camera_toggle_off">Camera access is turned off in Quick Settings. Turn it on to keep sending video.</string>
+    <string name="status_dnd_blocked">Turn off Do Not Disturb, then tap Start</string>
+    <string name="status_waiting_for_laptop">Waiting for the laptop…</string>
+    <string name="status_laptop_not_found">Can\'t find PhoneCam on the laptop. If you changed PhoneCam\'s port or reinstalled it there, pair again.</string>
+    <string name="status_laptop_quit">PhoneCam on the laptop was closed. Waiting for it to start again…</string>
+    <string name="status_busy">Another phone is sending video to this laptop</string>
+    <string name="status_replaced">Another PhoneCam session took over</string>
+    <string name="status_pair_again">The laptop no longer knows this phone. Pair again.</string>
+    <string name="status_cert_changed">The laptop\'s security certificate changed. Pair again.</string>
+    <string name="status_camera_failed">The camera stopped working. Tap Start to try again.</string>
+    <string name="status_stopped">Stopped</string>
+
+    <!-- End-of-session alerts -->
+    <string name="alert_laptop_not_found_title">PhoneCam stopped: laptop not found</string>
+    <string name="alert_laptop_not_found_text">PhoneCam couldn\'t reach the laptop for 30 minutes. Open PhoneCam and tap Start when the laptop is ready.</string>
+    <string name="alert_busy_timeout_title">PhoneCam stopped: the laptop was busy</string>
+    <string name="alert_busy_timeout_text">Another phone kept sending video to the laptop. Open PhoneCam and tap Start to try again.</string>
+    <string name="alert_replaced_title">Another PhoneCam session took over</string>
+    <string name="alert_replaced_text">Open PhoneCam and tap Reconnect to send video from this phone again.</string>
+    <string name="alert_pair_again_title">PhoneCam: pair again</string>
+    <string name="alert_pair_again_text">The laptop no longer knows this phone. On the laptop, click Pair a phone and scan the new code.</string>
+    <string name="alert_cert_changed_title">PhoneCam: pair again</string>
+    <string name="alert_cert_changed_text">The laptop\'s security certificate changed. On the laptop, click Pair a phone and scan the new code.</string>
+    <string name="alert_camera_failed_title">PhoneCam stopped: camera problem</string>
+    <string name="alert_camera_failed_text">The camera stopped working. Open PhoneCam and tap Start to try again.</string>
+
+    <!-- Main screen: status card -->
+    <string name="main_start">Start sending</string>
+    <string name="main_reconnect">Reconnect</string>
+    <string name="main_ready">Ready to send video to the laptop.</string>
+    <string name="main_ready_named">Ready to send video to %1$s.</string>
+    <string name="main_not_paired">This phone isn\'t paired with a laptop yet.</string>
+    <string name="main_camera_needed">PhoneCam needs the camera to send video. Tap Start sending and allow the camera.</string>
+    <string name="main_camera_needed_settings">PhoneCam needs the camera. Android won\'t ask again: open PhoneCam\'s app settings, allow the camera under Permissions, then come back and tap Start sending.</string>
+    <string name="main_start_not_allowed">Android didn\'t let PhoneCam start. Tap Start sending again.</string>
+    <string name="main_pairing_unreadable_now">PhoneCam couldn\'t read its saved pairing just now. Tap Start sending to try again. If this keeps happening, tap Forget this laptop and pair again.</string>
+    <!-- The main screen's status line (brief 5.6); the notification keeps its own wording (5.2). -->
+    <string name="main_connected">Connected to %1$s</string>
+    <string name="main_connected_fps_quality">Connected to %1$s · %2$d fps · quality %3$d%%</string>
+    <string name="main_laptop_not_reachable">Laptop not reachable. PhoneCam keeps trying.</string>
+    <string name="main_open_app_settings">Open app settings</string>
+    <string name="main_preview_description">The picture PhoneCam is sending to the laptop</string>
+    <string name="main_zoom">Zoom</string>
+    <string name="main_zoom_fixed">Zoom (this camera can\'t zoom)</string>
+    <string name="main_version">Version %1$s</string>
+    <string name="main_pairing_checking">Checking the pairing link…</string>
+    <string name="main_pairing_in_progress">Pairing with the laptop…</string>
+    <string name="main_forgetting">Forgetting the laptop…</string>
+
+    <!-- Session endings shown on the main screen (the session is over) -->
+    <string name="stopped_laptop_not_found">PhoneCam stopped: it couldn\'t reach the laptop for 30 minutes. Tap Reconnect when the laptop is ready.</string>
+    <string name="stopped_busy_timeout">PhoneCam stopped: another phone kept sending video to the laptop. Tap Reconnect to try again.</string>
+    <string name="stopped_replaced">Another PhoneCam session took over. Tap Reconnect to send video from this phone again.</string>
+    <string name="stopped_camera_failed">The camera stopped working. Tap Start sending to try again.</string>
+
+    <!-- Not paired: how to pair (brief 5.3) -->
+    <string name="pairing_steps_title">Pair with your laptop</string>
+    <string name="pairing_steps">1. On the laptop, open PhoneCam and click <b>Pair a phone</b>.\n2. Scan the code with this phone\'s camera. If the browser says the connection isn\'t private, continue to the PhoneCam page (this is expected the first time).\n3. Tap <b>Use the PhoneCam app</b>, then confirm here.</string>
+
+    <!-- Pairing confirmation (brief 5.3 wording) -->
+    <string name="pair_confirm_title">Pair with this laptop?</string>
+    <string name="pair_confirm_message">Pair with PhoneCam on the laptop at %1$s? Continue only if you just scanned the code in the PhoneCam window on your laptop.</string>
+    <string name="pair_confirm_replaces">This replaces your current laptop %1$s.</string>
+    <string name="pair_confirm_replaces_unnamed">This replaces your current laptop.</string>
+    <string name="pair_confirm_pair">Pair</string>
+
+    <!-- Message cards -->
+    <string name="msg_ok">OK</string>
+    <string name="msg_keep_running_action">Keep PhoneCam running</string>
+    <string name="msg_paired">Paired with %1$s.</string>
+    <string name="msg_paired_note">If you used the PhoneCam page in Chrome before: on the laptop, remove this phone\'s older entry (the one without \"(app)\") under Paired phones, and delete the PhoneCam home-screen icon or bookmark.</string>
+    <string name="msg_paired_next">Tap Start sending when you\'re ready.</string>
+    <string name="msg_already_paired">Already paired with %1$s.</string>
+    <string name="msg_code_expired">This code has expired or was already used. On the laptop, click <b>Pair a phone</b> and scan the new code.</string>
+    <string name="msg_rate_limited">Too many wrong codes were tried. Wait %1$s, then on the laptop click Pair a phone and scan the new code.</string>
+    <string name="msg_refused">The laptop refused this phone. Make sure the laptop is connected to this phone\'s hotspot.</string>
+    <string name="msg_link_not_on_hotspot">Connect the laptop to this phone\'s hotspot first, then scan the code again.</string>
+    <string name="msg_link_broken">This pairing link doesn\'t work. On the laptop, click <b>Pair a phone</b> and scan the new code.</string>
+    <string name="msg_wrong_certificate">Pairing stopped: the computer at that address isn\'t the laptop that showed the code (its security certificate doesn\'t match). Scan the code in the PhoneCam window on your laptop again.</string>
+    <string name="msg_unreachable">Can\'t reach the laptop. Make sure the laptop is connected to this phone\'s hotspot and PhoneCam is running on it, then scan the code again.</string>
+    <string name="msg_server_error">PhoneCam on the laptop couldn\'t save the pairing. On the laptop, click <b>Pair a phone</b> and try again.</string>
+    <string name="msg_unexpected">The laptop gave an unexpected answer. Make sure PhoneCam on the laptop is up to date, then click <b>Pair a phone</b> and scan the new code.</string>
+    <string name="msg_save_failed">This phone couldn\'t store the pairing securely. Try again; if it keeps failing, restart the phone.</string>
+    <string name="msg_forgotten">PhoneCam forgot the laptop. On the laptop, also remove this phone under Paired phones (the entry ending in \"(app)\").</string>
+    <string name="msg_stopped_by_phone">PhoneCam was stopped by the phone while it was sending video. Some phones stop apps in the background to save battery.</string>
+    <string name="msg_stopped_by_user">PhoneCam was stopped (from Active apps, Recents or Force stop). Tap Start sending to continue.</string>
+    <string name="msg_stopped_by_update">PhoneCam was updated, which stopped the video. Tap Start sending to continue.</string>
+    <plurals name="wait_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="wait_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+
+    <!-- One-sentence explanations before Android's own prompts (brief 5.6) -->
+    <string name="action_continue">Continue</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_not_now">Not now</string>
+    <string name="explain_camera_title">Allow the camera</string>
+    <string name="explain_camera">PhoneCam uses the camera to send video to your laptop. Android will ask you to allow it next.</string>
+    <string name="explain_notifications_title">Allow notifications</string>
+    <string name="explain_notifications">While PhoneCam sends video, it shows a notification with Pause and Stop buttons. Android will ask you to allow notifications next. This is optional: PhoneCam also works without it.</string>
+    <string name="explain_battery_title">Keep PhoneCam running</string>
+    <string name="explain_battery">Some phones pause apps in the background to save battery, which can cut off your video during a long call. On the next screen, allow PhoneCam to run in the background.</string>
+
+    <!-- Forget this laptop -->
+    <string name="forget_title">Forget this laptop?</string>
+    <string name="forget_message">PhoneCam will stop sending video to %1$s, and you\'ll need to pair again to use it. On the laptop, also remove this phone under Paired phones.</string>
+    <string name="forget_confirm">Forget</string>
+
+    <!-- Settings (brief 5.6) -->
+    <string name="settings_title">Settings</string>
+    <string name="setting_camera">Camera</string>
+    <string name="setting_camera_back">Back camera</string>
+    <string name="setting_camera_front">Front camera</string>
+    <string name="setting_rotation">Rotation</string>
+    <string name="setting_rotation_auto">Auto (follow the phone)</string>
+    <string name="setting_rotation_0">0°</string>
+    <string name="setting_rotation_90">90°</string>
+    <string name="setting_rotation_180">180°</string>
+    <string name="setting_rotation_270">270°</string>
+    <string name="setting_framing">Framing</string>
+    <string name="setting_framing_fit">Fit (whole picture)</string>
+    <string name="setting_framing_fill">Fill (crop to the laptop\'s shape)</string>
+    <string name="setting_flip">Flip the picture (mirror image)</string>
+    <string name="setting_quality">Quality</string>
+    <string name="setting_quality_saver">Data saver</string>
+    <string name="setting_quality_balanced">Balanced</string>
+    <string name="setting_quality_best">Best</string>
+    <string name="setting_frame_rate">Frame rate</string>
+    <string name="setting_fps_same">Same as the laptop</string>
+    <string name="setting_fps_15">15 fps</string>
+    <string name="setting_fps_24">24 fps</string>
+    <string name="setting_fps_30">30 fps</string>
+    <string name="setting_start_on_open">Start sending when I open the app</string>
+    <string name="setting_start_on_open_later">You can turn this on after PhoneCam has sent video to this laptop once.</string>
+
+    <!-- Keep running in the background (brief 3.4, 3.6, 3.7, 5.6) -->
+    <string name="keep_running_title">Keep running in the background</string>
+    <string name="notifications_on">Notifications are on: you can pause or stop PhoneCam from its notification.</string>
+    <string name="notifications_off">Notifications are off: you can pause or stop PhoneCam only inside the app.</string>
+    <string name="notification_settings">Notification settings</string>
+    <string name="background_allowed">Background activity is allowed: Android won\'t limit PhoneCam to save battery.</string>
+    <string name="background_limited">Android may limit PhoneCam in the background to save battery. Allow background activity so your video doesn\'t stop during calls.</string>
+    <string name="allow_background">Allow background activity</string>
+    <string name="phone_tips">Tips for your phone</string>
+
+    <!-- Paired laptop (brief 5.6) -->
+    <string name="laptop_title">Paired laptop</string>
+    <string name="laptop_unnamed">Your laptop</string>
+    <string name="laptop_address">Address: %1$s, port %2$d</string>
+    <string name="laptop_fingerprint">Security fingerprint: %1$s</string>
+    <string name="laptop_fingerprint_hint">It should match the start and the end of the fingerprint at the bottom of the PhoneCam window on the laptop.</string>
+    <string name="forget_button">Forget this laptop</string>
+
+    <!-- Diagnostics (brief 5.6) -->
+    <string name="diagnostics_title">Something not working?</string>
+    <string name="diagnostics_text">Copy diagnostics copies technical details (no names, addresses or codes) that you can paste into a bug report.</string>
+    <string name="diagnostics_button">Copy diagnostics</string>
+    <string name="diagnostics_copied">Diagnostics copied</string>
+    <string name="diagnostics_clip_label">PhoneCam diagnostics</string>
+
+    <!-- Keep running help screen (brief 3.7) -->
+    <string name="help_title">Keep PhoneCam running</string>
+    <string name="help_back">Back</string>
+    <string name="help_intro">PhoneCam keeps sending video while you use other apps or lock the screen. Some phones still stop apps in the background to save battery. These steps help.</string>
+    <string name="help_notifications_title">Notifications</string>
+    <string name="help_battery_title">Battery</string>
+    <string name="help_app_settings">Open PhoneCam\'s app settings</string>
+    <string name="help_general_title">Good to know</string>
+    <string name="help_general">• While PhoneCam sends video, Android shows a green camera dot. That\'s expected.\n• Tapping Stop for PhoneCam in the Active apps list (in the notification shade) ends it at once. Open PhoneCam and tap Start sending to continue.\n• For long calls, plug the phone in: sending video uses the battery and can make the phone warm.</string>
+
+    <!-- Phone-maker tips (brief 3.7; menu names vary, so the wording stays careful) -->
+    <string name="tip_title_vivo">Tips for vivo and iQOO phones</string>
+    <string name="tip_title_xiaomi">Tips for Xiaomi, Redmi and POCO phones</string>
+    <string name="tip_title_oppo">Tips for OPPO phones</string>
+    <string name="tip_title_realme">Tips for realme phones</string>
+    <string name="tip_title_oneplus">Tips for OnePlus phones</string>
+    <string name="tip_title_huawei_honor">Tips for Huawei and Honor phones</string>
+    <string name="tip_title_samsung">Tips for Samsung phones</string>
+    <string name="tip_title_other">Tips for your phone</string>
+    <string name="tip_vivo">Menu names differ between phones and versions, so look for similar words.\n• In Settings, open Battery and look for Background power consumption management (or High background power use). Allow it for PhoneCam.\n• If your phone has an Auto-start setting (in Settings › Apps, or in the iManager app), turn it on for PhoneCam.\n• In Recents, you can also lock PhoneCam\'s card so that clearing Recents doesn\'t stop it.</string>
+    <string name="tip_xiaomi">Menu names differ between phones and versions, so look for similar words.\n• Tap Open PhoneCam\'s app settings below, then Battery saver (or Battery), and choose No restrictions.\n• On the same page, turn on Autostart.\n• In Recents, long-press PhoneCam\'s card and tap the lock icon, so that clearing Recents doesn\'t stop it.</string>
+    <string name="tip_oppo">Menu names differ between phones and versions, so look for similar words.\n• Tap Open PhoneCam\'s app settings below, then Battery usage (or Battery), and allow background activity (for example Allow background activity, or Don\'t optimise).\n• If you see Auto launch, turn it on.\n• In Recents, you can also lock PhoneCam\'s card so that clearing Recents doesn\'t stop it.</string>
+    <string name="tip_realme">Menu names differ between phones and versions, so look for similar words.\n• Tap Open PhoneCam\'s app settings below, then Battery usage (or Battery), and allow background activity (for example Allow background activity, or Don\'t optimise).\n• If you see Auto launch, turn it on.\n• In Recents, you can also lock PhoneCam\'s card so that clearing Recents doesn\'t stop it.</string>
+    <string name="tip_oneplus">Menu names differ between phones and versions, so look for similar words.\n• Tap Open PhoneCam\'s app settings below, then Battery (or Battery usage), and choose Don\'t optimise or allow background activity.\n• If you see Auto launch, turn it on.\n• In Recents, you can also lock PhoneCam\'s card so that clearing Recents doesn\'t stop it.</string>
+    <string name="tip_huawei_honor">Menu names differ between phones and versions, so look for similar words.\n• In Settings, open Battery › App launch (or Apps › App launch). Find PhoneCam, turn off Manage automatically, and allow Auto-launch, Secondary launch and Run in background.\n• In Recents, you can also lock PhoneCam\'s card so that clearing Recents doesn\'t stop it.</string>
+    <string name="tip_samsung">Samsung phones normally keep PhoneCam running. If it still stops:\n• Tap Open PhoneCam\'s app settings below, then Battery, and choose Unrestricted.\n• In Settings › Battery (or Device care › Battery) › Background usage limits, make sure PhoneCam isn\'t listed under Sleeping apps or Deep sleeping apps.</string>
+    <string name="tip_other">Menu names differ between phones, so look for similar words.\n• Tap Open PhoneCam\'s app settings below, then Battery (or App battery usage), and choose Unrestricted or Don\'t optimise.\n• If your phone has an Autostart or Auto launch setting, turn it on for PhoneCam.</string>
 </resources>
