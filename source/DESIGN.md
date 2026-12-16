@@ -2,7 +2,10 @@
 
 PhoneCam turns a phone's camera into a webcam for this Windows 11 laptop. The laptop
 is connected to the phone's own Wi-Fi hotspot (phone = gateway, laptop = DHCP client).
-No app is installed on the phone: the phone opens a web page served by the laptop.
+The phone either opens a web page served by the laptop (any phone, nothing installed) or, on
+Android, runs the PhoneCam app (`source\android`, see "PhoneCam for Android (as built)"),
+which speaks the same protocol from a camera foreground service and so keeps streaming while
+the phone is used for other things or locked. The laptop serves the app's APK itself.
 
 It ships as one program, `PhoneCam.exe` (PyInstaller, one file, no console), plus its code:
 
@@ -13,6 +16,8 @@ It ships as one program, `PhoneCam.exe` (PyInstaller, one file, no console), plu
                           exe's entry point), DESIGN.md, build_exe.ps1, requirements.txt,
                           pytest.ini, and the run-from-source route: Setup.cmd/setup.ps1,
                           Uninstall.cmd/uninstall.ps1
+<folder>\source\android\  the Android app (Gradle project: core + app modules, build_apk.sh,
+                          tools\); its built APK is phonecam\web\android\PhoneCam.apk
 ```
 
 PhoneCam.exe sets itself up from inside the app ("Finish setup", one UAC prompt) and
@@ -49,8 +54,9 @@ setup" below. setup.ps1 remains the way to run PhoneCam from source with its own
 - Built-in webcam: a USB UVC webcam, PnP class Camera.
 - Network: the laptop joins an Android phone's Wi-Fi hotspot (Windows network category
   **Public**); the phone is the laptop's default gateway. Android 11+ hotspots randomise the
-  subnet, so the laptop IP can change after the phone reboots → phone must re-scan the QR code
-  then.
+  subnet, so the laptop IP can change after the phone reboots → the browser page must re-scan
+  the QR code then (the Android app finds the laptop again by its pinned certificate; see
+  "Finding the laptop" in "PhoneCam for Android").
 
 ## OBS virtual camera shared memory (source: obs-studio 32.1.2 plugins/win-dshow/shared-memory-queue.c)
 
@@ -218,9 +224,11 @@ HTTP routes (every response gets the security headers below; peers failing `peer
 with a plain-text explanation that depends on `peer_filter.subnet_mode()`; in hotspot mode it
 names the "Allow phones on the same Wi-Fi" setting):
 - `GET /` → `WEB_DIR/phone/index.html`; `GET /static/{name}` → files directly in `WEB_DIR/phone/`
-  (reject anything with `/`, `\\`, `..`; correct content types: .js `text/javascript`, .css, .png,
-  .svg, .webmanifest `application/manifest+json`); `GET /manifest.webmanifest` alias.
+  (reject anything with `/`, `\\`, `..`; correct content types: .html, .js `text/javascript`, .css,
+  .png, .svg, .webmanifest `application/manifest+json`); `GET /manifest.webmanifest` alias.
 - `GET /api/info` → `{"app":"PhoneCam","version":…}` (no laptop name: it needs no login).
+- `GET /app/PhoneCam.apk` (and HEAD) → the Android app; see "Laptop-side additions" in the
+  Android part.
 - `POST /api/pair` JSON `{"code": str, "name": str}` (body ≤ 2 KiB, Content-Type JSON) →
   200 `{"token","device_id","device_name","laptop"}` | 400 `{"error":"bad_request"}` |
   401 `{"error":"invalid_code"}` | 429 `{"error":"rate_limited","retry_after":n}` |
@@ -264,6 +272,9 @@ Otherwise reconnect with backoff 1 s → 2 → 4 → 8 → max 10 s, but only wh
 visible: a hidden tab never reconnects (it would take the session from a visible one); it
 connects as soon as it is shown. After 3 failed reconnects the page suggests reloading (an
 expired certificate exception makes the WebSocket fail silently; a reload shows the warning).
+The Android app follows the same close-code rules, but its foreground service also reconnects
+in the background, and it finds the laptop again by its pinned certificate; see "PhoneCam for
+Android (as built)".
 
 ### phonecam/panel_server.py (loopback control panel)
 ```python
@@ -278,7 +289,7 @@ def build_panel_app(*, state: AppState, cfg: Config, devices: DeviceStore, pairi
   "Open PhoneCam from its tray icon". POSTs also require header `X-PhoneCam: 1`.
 - `GET /` panel page (`WEB_DIR/panel/index.html`), `GET /static/{name}` panel assets.
 - `GET /api/state` → `state.snapshot()` plus:
-  `"app": {"version","hostname"}`, `"pairing": {"url": "https://<primary ip>:<port>/#pair=<code>" | null,
+  `"app": {"version","hostname"}`, `"pairing": {"url": "https://<primary ip>:<port>/#pair=<code>&fp=<fp>" | null,
   "address": "https://<primary ip>:<port>/" | null, "active", "first_time", "expires_in": s, "id"}`
   (a code exists only while no phone is paired yet (first_time; `current()`) or after the user
   clicked "Pair a phone" (`peek()`); otherwise url is null and no QR is shown. The address never
@@ -393,7 +404,10 @@ instead of running Setup.cmd. With `--selftest`, startup failures are printed, e
 
 ### Web apps (no build step, no external CDNs, no inline JS/CSS — CSP above)
 `phonecam/web/phone/`: `index.html`, `app.js`, `style.css`, `manifest.webmanifest`,
-`icon-192.png`, `icon-512.png`. `phonecam/web/panel/`: `index.html`, `panel.js`, `panel.css`.
+`icon-192.png`, `icon-512.png`, and the Android install page `app.html` + `app-install.js`.
+`phonecam/web/panel/`: `index.html`, `panel.js`, `panel.css`. `phonecam/web/android/`:
+`PhoneCam.apk` (built by `source/android/build_apk.sh`, committed; served at
+`/app/PhoneCam.apk`).
 
 ## Security model (summary for the README)
 - By default only the phone whose hotspot the laptop is connected to (the default gateway) can
@@ -412,8 +426,19 @@ instead of running Setup.cmd. With `--selftest`, startup failures are printed, e
 - A paired phone can't take over while another phone is streaming (busy, close 4423).
 - The control panel is reachable only from this laptop (127.0.0.1, secret cookie, Host check, CSRF header).
 - No frames are recorded or stored; nothing is sent to the internet.
-- Camera streams only while the PhoneCam page is open and visible on the phone; switching apps or
-  locking the phone releases the camera, so the phone works normally the rest of the time.
+- Camera use on the phone. The browser page streams only while it is open and visible;
+  switching apps or locking the phone releases the camera, so the phone works normally the rest
+  of the time. The Android app uses the camera from Start until Stop, also in the background
+  and with the screen locked, shown by its ongoing notification and Android's green camera dot
+  (Android 12+); it releases the camera while paused, while another app holds it, after 30 s
+  without the laptop and when the session ends. It starts a session only on an explicit user
+  action (Start sending or Reconnect, or opening the app with "Start sending when I open the
+  app" on), never from the background and never because of a pairing link. Within a session it
+  reopens the camera by itself when another app lets go of it or the laptop is back.
+- The Android app pins the laptop's certificate (the SHA-256 from the pairing QR code), asks the
+  user to confirm every pairing link, keeps its token Keystore-encrypted and out of backups,
+  and contacts only private IPv4 addresses on the hotspot or Wi-Fi interface (never mobile data
+  or a VPN).
 
 ## As built: additions to the contract (all backwards compatible)
 
@@ -606,6 +631,726 @@ Settings > Apps entry); in the release layout it first points out that PhoneCam.
 such setup. Both routes use the same shortcut names and Settings > Apps key: use one or the
 other.
 
+## PhoneCam for Android (as built)
+
+A native app in `source/android/` that streams the camera to the laptop from a foreground
+service of type `camera`, so it keeps going while other apps are in front or the screen is
+locked. It speaks the unchanged WebSocket protocol version 1 above; the laptop side only gained
+the QR fingerprint, the page's hand-off to the app and the APK route. Built from
+`ANDROID_APP_BRIEF.md`; where the brief, `app.js` and this section differ, this section
+describes what the code does.
+
+- `applicationId` (and namespace) `io.github.muzammilafroz.phonecam`. It can never change:
+  phones only update an app with the same id and signing key, and the page's intent links name
+  it (`tests/test_phone_web.py` checks that `package=` in `app.js` and `app-install.js` equals
+  `applicationId` in `app/build.gradle.kts`).
+- minSdk 26 (Android 8), targetSdk 36, compileSdk 37 (current AndroidX and OkHttp need it).
+  `versionName` 1.0.0, `versionCode` 1; the version is shown on the main screen.
+- Kotlin; Views (XML layouts), no Compose, no Material Components; English only, every text in
+  `res/values/strings.xml`. Libraries: AndroidX core, activity, lifecycle (runtime, service),
+  CameraX core/camera2/lifecycle 1.7.0, OkHttp 5; JUnit for tests (core's tests also use
+  okhttp-tls and mockwebserver3). No JSON library (core has a small strict reader/writer), no
+  analytics, crash reporters or ads, and no network traffic except to the paired laptop.
+- Release build: R8 minification and resource shrinking on. The signed APK is about 1.1 MB.
+- How to build, sign and release: `source/android/README.md`.
+
+### Laptop-side additions
+
+- **QR URL** (`panel_server.pairing_info`): `https://<ip>:<port>/#pair=<code>&fp=<fp>`, `fp` =
+  base64url without padding of the certificate's 32-byte SHA-256 (`fingerprint_for_qr`, 43
+  characters). `&fp=` is left out when `CertInfo.fingerprint` isn't exactly 32 bytes of hex (the
+  test fakes use short values). The page still reads the code with `^#pair=([^&]*)`;
+  `pairing.address` (the text under the QR) never carries the code or the fingerprint.
+  `tests/e2e_phone_sim.py` splits `&fp=` off.
+- **Hand-off on the phone page** (`app.js`, `index.html`). Android = `/Android/` in the user
+  agent or `navigator.userAgentData.platform === 'Android'`, and not iOS. Known gap: with
+  Chrome's "Desktop site" (the default on many large tablets) both say Linux, so the page shows
+  neither the choice nor the tip; it deliberately doesn't guess from touch support (an
+  `intent://` link does nothing on a desktop browser). `app.html` tells tablet users to turn
+  Desktop site off. Opened with `#pair=CODE&fp=FP` on Android with a link the app accepts (code
+  `[A-Za-z0-9_-]{8,128}`, a canonical 43-character fingerprint), the page moves the code out of
+  the address bar at once (as before), keeps `{code, fp, at}` in sessionStorage
+  `phonecam.v1.pendingPair` (valid 15 minutes) and, before redeeming anything, asks **How do
+  you want to use this phone as a webcam?**:
+  - **Use the PhoneCam app (recommended)**: an `<a>` (never a `<form>`: the CSP has
+    `form-action 'none'`) whose href is
+    `intent://pair?h=<location.hostname>&p=<location.port || '443'>&c=<code>&f=<fp>#Intent;scheme=phonecam;package=io.github.muzammilafroz.phonecam;S.browser_fallback_url=<encodeURIComponent(location.origin + '/static/app.html#pair=<code>&fp=<fp>')>;end`.
+    `location.origin` includes `:8443` (`hostname` alone would send the fallback to port 443).
+    If the app isn't installed, Chrome opens the fallback install page. The explicit package
+    means only the real app can receive the single-use code; the page never offers a bare
+    `phonecam://` link, which any installed app could claim.
+  - **Use this browser page**: the existing flow (the page redeems the code).
+  - Choosing the app stores localStorage `phonecam.v1.useApp = '1'`, per origin (laptop address
+    and port). From then on the page never redeems a code, connects or starts the camera, also
+    after reloads, on visibility changes, in other tabs (the `storage` event) and from an old
+    home-screen icon with auto-start; it shows **Continue in the PhoneCam app** (the same intent
+    link, while the tab holds a fresh pending code) and **Use this page instead** (clears the
+    choice and the pending code, and never redeems that code: the app may already have used
+    it). Otherwise this tab would take the camera and the laptop session (4409) from the app
+    whenever Chrome is opened. A new scan after choosing the app goes straight to this screen.
+  - A paired Android page shows a dismissible tip "The PhoneCam app keeps sending video while you
+    use other apps. Get the app", linking to `app.html`; dismissing it sets
+    `phonecam.v1.appTipDismissed`. iPhone and desktop browsers behave exactly as before.
+- **Install page** `app.html` + `app-install.js` (same CSP rules; served by `/static/{name}`).
+  On load it moves the code and fingerprint from the hash into the same sessionStorage key and
+  strips them with `history.replaceState`; the **Open the PhoneCam app** link is built from
+  sessionStorage, so it survives Chrome reloading the tab during the install, and the code is
+  never sent to the laptop. Step 1: **Download PhoneCam.apk** (`/app/PhoneCam.apk`, with the
+  size from a HEAD request in decimal kB/MB; "Needs Android 8 or newer", because Chrome's
+  reduced user agent can't tell the version; a 404 shows "This laptop has no PhoneCam app to
+  download…"). Step 2: the install steps; Chrome's APK warning wording isn't documented, so the
+  text is general ("Chrome may warn that the file could be harmful: choose to download it anyway
+  (for example **Download anyway**)"), then **Allow from this source** and Play Protect's
+  install-anyway option, "only for PhoneCam.apk downloaded from your own laptop". Step 3: **Open
+  the PhoneCam app** (tapping it also sets `phonecam.v1.useApp`) with the note that codes from
+  **Pair a phone** last 3 minutes. If Chrome falls back to the page again (the app still isn't
+  installed), only the hash changes: the page says "The app didn't open…". It re-renders on
+  visibility changes and every 30 s (pending-code expiry). Opened without a code (from the tip)
+  it explains how to pair after installing, plus the Desktop-site hint. The link helpers are a
+  copy of `app.js`'s; `tests/test_phone_web.py` runs both copies with Node.js and checks that
+  they agree.
+- **APK route** `GET /app/PhoneCam.apk` (HEAD too, answered by aiohttp on GET routes): serves
+  `config.WEB_DIR/android/PhoneCam.apk` (`build_phone_app(..., apk_path=None)` overrides it for
+  tests) with `web.FileResponse`, which streams it in chunks off the event loop and supports
+  `Range` (Chrome can resume a broken download). Headers: `Content-Type:
+  application/vnd.android.package-archive`, `Content-Disposition: attachment;
+  filename="PhoneCam.apk"`, plus the usual security headers (`Cache-Control: no-store`
+  included). 404 with plain text "The PhoneCam app isn't available from this laptop." when the
+  file is missing, isn't a regular file, or is larger than 64 MiB (`MAX_APK_BYTES`; logged
+  once). No pairing needed, like the page itself; the peer filter applies. The `stat` runs in
+  the executor. `build_exe.ps1` bundles all of `phonecam\web`, so PhoneCam.exe carries the APK.
+- **Panel:** the "Connect your phone" steps add "On Android, choose **Use the PhoneCam app**
+  after scanning: it keeps working while you use other apps."
+- **Idle pictures** on the virtual camera use wording for both the app and the page (owner
+  decision 6), e.g. "On your phone, open PhoneCam (the app or this page):".
+
+### Pairing link and pairing
+
+`phonecam://pair?h=<laptop IPv4>&p=<port>&c=<code>&f=<fingerprint>` (`core` `PairLink.parse`;
+the link is hostile input, any web page could send it):
+
+- At most 2048 characters, printable ASCII only. Scheme `phonecam` and host `pair` in any
+  letter case, path empty or `/`, fragment ignored. Query values percent-decoded to strict
+  UTF-8 (`+` stays `+`); each of `h`, `p`, `c`, `f` exactly once (a duplicate is refused,
+  unknown parameters are ignored).
+- `h`: a dotted-quad IPv4 address (no host names, no IPv6). `p`: decimal 1–65535, no sign, no
+  leading zeros. `c`: `[A-Za-z0-9_-]{8,128}`. `f`: 43 characters of canonical base64url without
+  padding decoding to 32 bytes (non-canonical spellings refused), or 64 hex digits, or 32
+  colon-separated hex pairs, any case.
+- The address policy is checked last, so "connect to the hotspot" is only shown for an
+  otherwise good link: `h` must be allowed for the phone's current interfaces (see "Finding the
+  laptop"), else "Connect the laptop to this phone's hotspot first, then scan the code again."
+  Any other refusal: "This pairing link doesn't work. On the laptop, click Pair a phone and scan
+  the new code."
+
+The activity reads `intent.data` once and clears it, with the extras (Chrome may add the
+fallback URL, which holds the code too). The link is never logged and never written to the
+saved state (only kept in memory: if the process dies before the user confirms, they scan
+again). A recreated activity (rotation, process death) or a relaunch from Recents
+(`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`, which re-delivers the original intent) never reads it
+again. The check runs at least 400 ms after the activity's network callback was registered,
+so mobile-data and VPN interfaces are already known. A valid link always leads to the
+confirmation **Pair with this laptop?** "Pair with PhoneCam on the laptop at <h>? Continue only
+if you just scanned the code in the PhoneCam window on your laptop." (interpretation i).
+Nothing changes before **Pair**: no stream is touched, no permission is asked; **Cancel**
+leaves everything as it was. The plan (`PairingPlan`):
+
+| Plan | When | On **Pair** |
+|---|---|---|
+| `NEW_PAIRING` | no token stored | redeem the code |
+| `ALREADY_PAIRED` | the link's fingerprint equals the stored pin and a token is stored | don't redeem (that would add a duplicate under Paired phones); save host, port and interface; "Already paired with <laptop>." |
+| `REPLACES_CURRENT_LAPTOP` | another fingerprint | the question adds "This replaces your current laptop <name>."; stop a running session first (waits up to 3 s), redeem, and only on success replace token, host, port and pin |
+
+Redeeming: the host is checked against the policy again (the networks may have changed), then
+`POST /api/pair` over TLS pinned to `f` (`PairingClient`): JSON `{"code","name"}` (≤ 2 KiB),
+no `Origin`, a `User-Agent` (below), no redirects, `retryOnConnectionFailure(false)` (the code
+is single use), response bodies read up to 16 KiB. Results:
+
+| Result | Message |
+|---|---|
+| 200 | "Paired with <laptop>." + "If you used the PhoneCam page in Chrome before: on the laptop, remove this phone's older entry (the one without "(app)") under Paired phones, and delete the PhoneCam home-screen icon or bookmark." + "Tap Start sending when you're ready." |
+| 401 | "This code has expired or was already used. On the laptop, click **Pair a phone** and scan the new code." |
+| 429 | "Too many wrong codes were tried. Wait <n>, then on the laptop click Pair a phone and scan the new code." (`retry_after` from the body, else `Retry-After`, clamped to 1–3600 s, default 60; shown in whole minutes from one minute on) |
+| 403 | never assumes JSON (the peer filter answers in plain text): "The laptop refused this phone. Make sure the laptop is connected to this phone's hotspot." |
+| 500 | "PhoneCam on the laptop couldn't save the pairing. …" |
+| 400, other status, 200 without the fields | "The laptop gave an unexpected answer. …" |
+| pin mismatch | nothing was sent: "Pairing stopped: the computer at that address isn't the laptop that showed the code (its security certificate doesn't match). …" |
+| no connection | "Can't reach the laptop. …" |
+| token couldn't be encrypted | "This phone couldn't store the pairing securely. …" (nothing saved) |
+
+A new pairing stores the token (encrypted), host, port, pin, laptop name, device id, the
+interface the link's host is on and whether that is a Wi-Fi client interface ("same-Wi-Fi
+mode"), and resets "first stream done" and "Start sending when I open the app" to their
+defaults. A pending confirmation has no expiry (interpretation s): the laptop's code expires
+anyway and the 401 message explains it.
+
+**Client identification.** The pairing `name` and `hello`'s `client.name` are
+`DeviceName.forLaptop`: `Settings.Global.DEVICE_NAME` if not blank, else
+"<MANUFACTURER> <MODEL>" (just the model when it already starts with the manufacturer), control
+and format characters dropped, whitespace collapsed, normalised to NFC, cut to 54 code points,
+then " (app)" appended, so Paired phones tells the app's entry from the browser's; "Android
+phone" if nothing is usable. NFC comes before the cut because the laptop's
+`sanitize_device_name` normalises to NFC and then cuts at 60: a few characters grow under NFC,
+and counted before it they could push the name past 60 and let the laptop's cut eat " (app)".
+`hello`'s `client.ua` and the HTTP `User-Agent` of the pairing request and the WebSocket
+upgrade: `PhoneCam-Android/<versionName> (Android <release>; <model>)`, printable ASCII
+(anything else becomes `?`), at most 200 characters. The upgrade carries exactly one
+`Origin: https://<host>:<port>` (`https://<host>` for port 443, matching the `Host` OkHttp
+sends).
+
+### Architecture
+
+Two Gradle modules:
+
+- **`core`**: pure Kotlin/JVM, no Android imports; everything here is unit-tested on the JVM.
+  `pairing/` (PairLink, PairingPlan, PairingClient, DeviceName), `tls/` (Fingerprint,
+  PinnedTls), `net/` (Ipv4, AddressPolicy, Discovery, UnreachableKind), `protocol/` (messages,
+  close codes and `CloseAction`, the JSON reader/writer), `stream/` (PhoneCamClient,
+  FlowControl, AdaptiveQuality, FrameRateGovernor, BlackFrameDetector, Backoff), `control/`
+  (StreamController, NotificationGate), `diag/` (Diagnostics). Test-only helpers live in the
+  `testFixtures` source set (TestAddressPolicy, which also allows 127/8; ManualScheduler), so
+  release code can't use them.
+- **`app`**: `MainActivity` and `StreamService` (package root); `ui/` (pure models of the main
+  screen and the rules behind it: MainScreen, MainViewModel, AutoStartRules, ExitRules,
+  CameraPermissionRules, OemTips, SettingsChoices, UiMessage, UiText); `service/`
+  (StreamNotifications, StatusText, StreamControl, MainThreadScheduler); `camera/`
+  (CameraPipeline, FrameEncoder, YuvFrames, Rotations, FrameRates, CameraStates);
+  `net/LocalNetworks`; `storage/` (PhoneCamStore, TokenCipher, StreamSettings).
+
+**Manifest.** `MainActivity`: exported, `singleTop`, the launcher plus a `VIEW` / `BROWSABLE`
+filter for `phonecam://pair`, no orientation lock (handles rotation and resizing, edge-to-edge
+insets, predictive back with `OnBackPressedDispatcher` and
+`android:enableOnBackInvokedCallback="true"`). `StreamService`: not exported,
+`foregroundServiceType="camera"`. The app declares no receivers or providers (notification
+actions are explicit service intents); libraries merge in only non-exported ones (CameraX's
+disabled `MetadataHolderService`, androidx.startup's `InitializationProvider`). `uses-feature` `android.hardware.camera.any` required (front-only and external
+cameras qualify), `android.hardware.camera` not required. `allowBackup="false"`, data
+extraction rules that exclude everything from cloud backup and device transfer, and a full
+backup config that excludes everything for Android 11 and older. Network security config:
+cleartext off and an empty `<trust-anchors/>` set, so nothing can fall back to system CAs
+(interpretation n).
+
+**Permissions: exactly these 8** (brief 5.7): `CAMERA`, `INTERNET`, `ACCESS_NETWORK_STATE`,
+`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CAMERA`, `POST_NOTIFICATIONS`, `WAKE_LOCK`,
+`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. Libraries merge in two extras, both removed with
+`tools:node="remove"` (owner decision 3): androidx.core's
+`${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (`<permission>` and
+`<uses-permission>`; only needed for `ContextCompat.registerReceiver(…, RECEIVER_NOT_EXPORTED)`
+on old Android versions, and the app registers no receivers) and
+`androidx.profileinstaller.ProfileInstallReceiver` (exported, guarded by `DUMP`; R8 still
+optimises, only adb-driven profile installation is lost; interpretation r). So `MainActivity`
+is the only exported component. `tools/check_apk.py` checks the final APK (`aapt2 dump badging`
+and the manifest xmltree): package id, versionCode, versionName, minSdk and targetSdk against
+`app/build.gradle.kts`; the package id, minSdk and targetSdk also against fixed values in the
+tool itself (always `io.github.muzammilafroz.phonecam`, `MIN_SDK` 26, `TARGET_SDK` 36), so no
+Gradle-file mistake lets a different one through; exactly these permissions, no declared
+permissions, only `MainActivity` exported and `singleTop`, `StreamService` of type camera,
+`allowBackup="false"`, data extraction rules and a network security config present, no
+`usesCleartextTraffic`, not debuggable. Exit status 0 = passed, 1 = a check failed, 2 = could
+not run; a missing Gradle file, or one that doesn't set all of `applicationId`, `versionCode`,
+`versionName`, `minSdk` and `targetSdk`, is status 2 rather than skipped checks.
+
+**Starting and stopping the service** (brief 3.2):
+
+- `StreamService.start(context)` (`ContextCompat.startForegroundService`) is called only from
+  the visible activity after a user action: **Start sending**, **Reconnect**, or "Start sending
+  when I open the app" in `onResume`, always after checking `CAMERA`. A refusal
+  (`ForegroundServiceStartNotAllowedException`, an `IllegalStateException`, or a
+  `SecurityException`) shows "Android didn't let PhoneCam start. Tap Start sending again."
+- `onStartCommand(ACTION_START)` calls `ServiceCompat.startForeground` FIRST (type `camera` on
+  API 30+, 0 below), catching `SecurityException` and `IllegalStateException`. It does so even
+  when `CAMERA` is missing, because a service started with `startForegroundService()` that stops
+  before `startForeground()` crashes the app (interpretation q); then it stops. While a session
+  runs, Start clears a pause, a camera block or "busy" and reconnects. Otherwise it loads the
+  pairing, decrypts the token once (interpretation h) and begins a session.
+- Any other start command without a session (a stale notification action after the process
+  died, a late action) stops the service; `onStartCommand` returns `START_NOT_STICKY`, so the
+  system never restarts it. Notification actions: `ACTION_PAUSE`, `ACTION_RESUME`,
+  `ACTION_SWITCH_CAMERA`, `ACTION_STOP`, `ACTION_NOTIFICATION_DISMISSED` (the delete intent).
+- Paused or waiting, the service never calls `stopForeground` or changes its type: "release the
+  camera" only unbinds the CameraX use cases, and the running camera FGS is what lets CameraX
+  reopen the camera from the background. The notification is updated with `notify(sameId)`.
+- The session's end (`Effect.StopService`): discovery cancelled (its probe sockets closed),
+  camera unbound, timers dropped, the "session active" flag cleared,
+  `stopForeground(STOP_FOREGROUND_REMOVE)` and then the end-of-session alert (interpretation q),
+  the client's sockets closed on a background thread (≤ 0.5 s grace for the laptop's close
+  answer, then cancelled), then `stopSelf`. No network work outlives the service (Android 15+
+  refuses it). After the user's own Stop no alert is posted.
+- The activity binds with flags 0 (binding never creates the service) and rebinds after
+  `onBindingDied`; it observes the process-wide `StreamService.state` LiveData, which keeps how
+  the last session ended after the service is gone.
+- **Wake lock:** `PARTIAL_WAKE_LOCK` for the whole session, including user-paused and busy
+  (interpretation g): the busy state's 30-minute timer runs on the main thread's uptime clock,
+  which stops while the CPU sleeps, so releasing the lock there would stretch the timer to hours
+  of real time. It is acquired with a 10-minute timeout, renewed every 5 minutes by the
+  session's 1 s tick, and released when the session ends.
+
+**StreamController** (`core/control`): the service's logic as a pure state machine, run on the
+main thread (`MainThreadScheduler`, a Handler; closed at the session's end so nothing it
+scheduled can run later). The service turns CameraX, client and discovery callbacks into its
+inputs (`start`, `pause`, `resume`, `stop`, `reconnect`, `onCameraCondition`,
+`onCameraSwitched`, `onWelcome`, `onConnectionClosed`, `onDiscoveryResult`, `onNetworkChanged`,
+`onPairingUnavailable`) and executes its effects in order (`BindCamera`, `UnbindCamera`,
+`Connect`, `Disconnect`, `StartDiscovery`, `StopDiscovery`, `SendState`, `HostChanged`,
+`ForgetPairing`, `ShowStatus`, `StopService`, `Log`). Every connection and scan carries an id;
+events of older ones are ignored, so a 4409 aimed at an old duplicate connection never stops
+the app. `state: live` is sent only while the camera is bound, open and not black; anything else
+is `state: paused`, resent when the camera label changes.
+
+| Status | Camera | Connection | Notification (5.2 wording) | Main screen (5.6 wording) |
+|---|---|---|---|---|
+| CONNECTING | bound during the 30 s grace (see below) | connecting, or reconnecting < 30 s | Connecting… | Connecting… |
+| CAMERA_STARTING | binding | welcomed | Starting the camera… | same |
+| STREAMING | bound, open | welcomed, frames flowing | Sending camera to <laptop> · N fps | Connected to <laptop> · N fps · quality N% |
+| USER_PAUSED | unbound | open, `paused` sent | Paused (action Resume) | Paused |
+| CAMERA_IN_USE | bound; CameraX reopens it | open, `paused` | Paused: camera in use by another app | same |
+| CAMERA_RETRYING | bound | open, `paused` | Camera paused, retrying… | same |
+| CAMERA_TOGGLE_OFF | bound, black frames | open, `paused` | Camera access is turned off in Quick Settings. Turn it on to keep sending video. | same |
+| CAMERA_BLOCKED | unbound until Start | open, `paused` | Camera blocked: open PhoneCam and tap Start (plus the Quick Settings sentence on Android 12+ with the toggle) | same, with **Start sending** |
+| DND_BLOCKED | unbound until Start | open, `paused` | Turn off Do Not Disturb, then tap Start | same, with **Start sending** |
+| WAITING_FOR_LAPTOP | unbound after 30 s | reconnect backoff, discovery | Waiting for the laptop… | Laptop not reachable. PhoneCam keeps trying. + **Reconnect** |
+| LAPTOP_NOT_FOUND | unbound | as above; the last scan found nothing | Can't find PhoneCam on the laptop. If you changed PhoneCam's port or reinstalled it there, pair again. | same + **Reconnect** |
+| LAPTOP_QUIT | 30 s grace, then unbound | retry every 10 s | PhoneCam on the laptop was closed. Waiting for it to start again… | same + **Reconnect** |
+| BUSY (4423) | unbound | closed, no automatic retry | Another phone is sending video to this laptop | same + **Reconnect** |
+| REPLACED (4409), PAIR_AGAIN (4401, 4403, `revoked`, error `unauthorized`), CERT_CHANGED, CAMERA_FAILED, STOPPED | released | closed | service stopped; alert below | the ending's message |
+
+- **Close codes** (`CloseAction.of`, in this order): certificate mismatch → CERTIFICATE_CHANGED;
+  4401/4403/`revoked`/error `unauthorized` → forget the pairing, stop, "PhoneCam: pair again";
+  4409/`replaced` → stop, "Another PhoneCam session took over" (Reconnect, no automatic retry);
+  4423/error `busy` → BUSY: no automatic retry, stop after 30 minutes in that state;
+  1001/`bye` → retry every 10 s; 4408/4400/1009/error `timeout`/`bad_hello` → log, retry with
+  backoff; anything else, including network failures → backoff 1, 2, 4, 8, then 10 s.
+- **Unreachable timers.** Unreachable for 30 s → unbind the camera (the FGS keeps running);
+  for 30 minutes → stop, "PhoneCam stopped: laptop not found". The camera stays bound during the
+  first 30 s only after a welcome, or right after Start (the "grace"); after **Reconnect** it is
+  bound again only once the laptop welcomes. **Reconnect** tries the saved host at once and
+  restarts the 30-minute clock.
+- **Discovery triggers** (interpretation b): the first network-level failure scans at once, then
+  with the discovery backoff 30 s, 1 min, 2 min, then every 5 min. A welcome timeout or an HTTP
+  refusal (the pinned laptop answered at the saved address) never scans. After `bye` the first
+  scan waits for the backoff (the laptop quit, it didn't move). A saved host that the policy
+  refuses on the current networks counts as unreachable. A network change (below) resets the
+  reconnect backoff, connects at once and rescans if the laptop is unreachable and the last scan
+  is at least 10 s old. A scan that finds the pinned laptop saves the new host and interface and
+  connects there.
+- **Certificate change** (owner decision 5; interpretations a and f): a pin mismatch at the
+  saved host starts ONE discovery scan that accepts only the pinned certificate; the old address
+  isn't retried meanwhile. Found elsewhere → connect there. Not found → stop with "The laptop's
+  security certificate changed. Pair again." / alert "PhoneCam: pair again". The pairing is KEPT
+  (a new pairing replaces it; if the mismatch was transient, Start still works later), and the
+  main screen shows the pairing steps in that state. A new certificate is never accepted
+  silently.
+- **End-of-session alerts** (channel "PhoneCam alerts"; tap opens the app with the reason as a
+  hint only): laptop not found "PhoneCam stopped: laptop not found"; 30 minutes busy "PhoneCam
+  stopped: the laptop was busy"; 4409 "Another PhoneCam session took over"; pairing gone and
+  certificate change "PhoneCam: pair again"; fatal camera error "PhoneCam stopped: camera
+  problem" (interpretation m). On the main screen, after laptop not found, busy or replaced the
+  big button says **Reconnect** (a new session).
+
+**Client** (`PhoneCamClient`): one connection at a time to `wss://<host>:<port>/ws`; `hello`
+right on open; the WebSocket must open within 8 s and `welcome` arrive within 10 s; then a ping
+every 5 s (the first right after `welcome`) and 15 s without any message from the laptop = dead
+connection. OkHttp answers the laptop's WebSocket-level pings. A close is answered with 1000;
+the laptop gets 2 s to answer the phone's own close frame before the socket is cancelled. The
+token lives only in memory for the session and is sent only in `hello`.
+
+**Flow control and quality.** Never more than `max_in_flight` frames unacknowledged. The
+analyzer only encodes when the encoder is free and the window has room; if a slot is still
+taken when a frame is ready, the client keeps only the newest frame and sends it on the next ack
+unless it is older than 1 s. Frames over 4 MiB are refused (and the quality drops to the
+minimum); OkHttp's outgoing queue is kept below 8 MiB. Adaptive quality as in the page: presets
+Data saver 0.60 / Balanced 0.75 / Best 0.88, checked every 2 s with at least 3 acks: an
+average ack time above 250 ms → −0.05 (never below 0.45), below 120 ms → +0.05 (never above
+the preset); a new connection keeps the adapted value.
+
+**Camera and encoder** (`CameraPipeline`, `FrameEncoder`):
+
+- One `ImageAnalysis` (YUV_420_888, `STRATEGY_KEEP_ONLY_LATEST`, a `ResolutionSelector` with
+  `ResolutionStrategy(Size(long, short) of the laptop's size, FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)`
+  and the 16:9 or 4:3 aspect strategy, whichever is closer to the laptop's ratio), bound to the
+  service's lifecycle through a `SessionConfig`. Frame rate (CameraX 1.7.0 deprecates
+  `Camera2Interop.Extender`): a range from `CameraInfo.getSupportedFrameRateRanges(sessionConfig)`
+  (`FrameRates.choose`: ranges reaching the target fps, the smallest upper bound, the widest of
+  those whose lower bound is at least half the target); none suits → bind without a range; a bind
+  with a range that still fails → bind once more without. Target fps = the user's choice, at most
+  the laptop's `fps`. Raising the frame rate while streaming rebinds only if a faster supported
+  range exists; lower rates only drop more frames. No `setOutputImageRotationEnabled`.
+- The camera opens with the last welcome's format (`last_video_format`, else 1280×720 at 30)
+  before the first `welcome`, and rebinds if the laptop's size or fps differs. Switch camera
+  rebinds with the other selector; if the chosen camera doesn't exist the other one is used;
+  none at all, or a failed bind, counts as a fatal camera error. Zoom: CameraX linear zoom 0–1
+  from the main screen's slider, applied live and remembered (owner decision 2).
+- Analyzer thread: luma statistics on a 32×18 grid for the black-frame detector (when
+  supported); drop the frame unless the encoder is free and the client can send now; the
+  `FrameRateGovernor` keeps frames on a steady schedule (half an interval of slack); YUV_420_888
+  → NV21 into a reused buffer (any row and pixel stride); the `ImageProxy` is closed at once.
+- Encoder thread: rotate and mirror the NV21 data, the Fill crop, `YuvImage.compressToJpeg`
+  with the client's current quality, buffers reused. Every encode is timed (rotation + crop +
+  JPEG); the average is logged every 10 s with `adb shell setprop log.tag.PhoneCamEncoder DEBUG`.
+- **Governor:** effective fps steps down 30 → 24 → 20 → 15 → 10 when the average encode time
+  (≥ 5 samples, checked every 2 s) exceeds 90 % of the frame interval, and back up after 4 s
+  with the average below 60 % of the next step's interval, never above the target.
+- **Rotation:** Auto (default) sets the analysis target rotation from an
+  `OrientationEventListener` (the last value is kept while the phone lies flat; 15° of
+  hysteresis around the 45° boundaries) and turns each frame by `ImageInfo.rotationDegrees`.
+  Manual 0/90/180/270 uses target rotation 0 plus the chosen degrees. Portrait frames are sent
+  as they are; the laptop adds bars.
+- **Framing:** Fit sends the whole picture; Fill crops (centred, even-aligned) to the laptop's
+  own width:height from `welcome`, 16:9 by default (interpretation o).
+- **Front camera** unmirrored, **Flip** mirrors (as the page).
+- **Preview:** the latest sent JPEG, at most every 200 ms and only while the activity shows it,
+  decoded downsampled (power-of-two `inSampleSize`, RGB_565) on a background thread.
+- **Camera states** (`CameraStates.conditionFor`; errors decide before the type):
+
+  | CameraX | Condition | Result |
+  |---|---|---|
+  | type OPEN | OPEN | live |
+  | type PENDING_OPEN (with or without error), `ERROR_CAMERA_IN_USE`, `ERROR_MAX_CAMERAS_IN_USE` | in use by another app | paused; CameraX reopens by itself |
+  | `ERROR_OTHER_RECOVERABLE_ERROR` | recoverable | paused, generic "Camera paused, retrying…" (a device error, not another app) |
+  | `ERROR_CAMERA_DISABLED` | disabled | unbind, "Camera blocked: open PhoneCam and tap Start" (+ the Quick Settings sentence when `supportsSensorToggle(CAMERA)`) |
+  | `ERROR_DO_NOT_DISTURB_MODE_ENABLED` | Do Not Disturb | unbind, "Turn off Do Not Disturb, then tap Start" |
+  | `ERROR_CAMERA_FATAL_ERROR`, `ERROR_STREAM_CONFIG`, `ERROR_CAMERA_REMOVED` | fatal | stop the service with an error alert (interpretation c) |
+  | type CLOSED without error | closed | paused, "Starting the camera…" until it opens |
+  | OPENING / CLOSING without error | — | ignored |
+
+  The state a camera's LiveData already holds when observing begins (CameraX keeps one per
+  camera for the whole process, e.g. "CLOSED + Do Not Disturb" from an earlier session) is
+  dropped by identity, so a new binding reports only what happens to it.
+- **Quick Settings camera toggle** (Android 12+, only when
+  `SensorPrivacyManager.supportsSensorToggle(CAMERA)`): apps get no error, only black frames.
+  `BlackFrameDetector`: mean luma ≤ 20 AND brightest sample ≤ 28 for 2 s while the camera is
+  open → paused with "Camera access is turned off in Quick Settings…"; the first normal frame
+  resumes. The peak check keeps a dark room or a phone lying face down from looking like the
+  toggle. These thresholds are provisional, to be tuned on a real phone (interpretation d). The
+  detector is reset on every bind.
+
+**Finding the laptop** (`ProductionAddressPolicy`, `Discovery`, `LocalNetworks`):
+
+- `LocalNetworks` lists the phone's interfaces and IPv4 addresses from `java.net.NetworkInterface`
+  (the phone's own hotspot interface appears only there: it is not a `ConnectivityManager`
+  network) and flags them from a network callback (widened to also see VPNs and Wi-Fi networks
+  without internet, seeded with the active network): `isCellularOrVpn` for the interface of a
+  network with `TRANSPORT_CELLULAR` or `TRANSPORT_VPN`, `isWifi` for a `TRANSPORT_WIFI` network
+  (the phone as a Wi-Fi client; the hotspot is `isWifi = false`). Changes are reported debounced
+  by 0.5 s, ignoring the first 1.5 s after registering. Turning the hotspot on or off produces no
+  callback (tethering isn't a `Network`); the reconnect backoff (≤ 10 s) covers it
+  (interpretation p).
+- Allowed interfaces: up, not loopback, a private IPv4 (10/8, 172.16/12, 192.168/16, 100.64/10),
+  a prefix of at least /8, not cellular or VPN by the flags, and no name starting with `rmnet`,
+  `ccmni`, `pdp`, `ppp`, `tun`, `clat`, `v4-`, `seth_`, `sipa`, `wwan`, `ipsec`, `wg` (or
+  containing `rmnet`). The carrier address is often in 10/8 or 100.64/10: scanning around it
+  would probe other customers of the mobile network.
+- Allowed hosts: private, inside an allowed interface's subnet, not that subnet's network or
+  broadcast address, not one of the phone's own addresses, and not inside a cellular or VPN
+  interface's subnet even when a wider allowed subnet also contains it. Loopback, link-local,
+  multicast, reserved and public addresses are refused. The policy is injectable; the JVM tests
+  use `TestAddressPolicy`, which adds 127/8.
+- Scan (`Discovery.candidatesFor` + `scanGroups`): first the interface the laptop was last found
+  on (unless it is now a Wi-Fi client interface and the pairing didn't come from same-Wi-Fi mode:
+  on phones whose hotspot and Wi-Fi share a name such as `wlan0` the name alone would otherwise
+  scan the home or café Wi-Fi), else every allowed non-Wi-Fi interface; then, only for a pairing
+  made in same-Wi-Fi mode, the Wi-Fi interfaces. Per interface the /24 around the phone's own
+  address, intersected with the subnet, without own addresses, network/broadcast and refused
+  hosts, nearest to the last host first; at most 1024 hosts in all. Each probe: TCP connect to
+  the saved port (350 ms), then a pinned TLS handshake (≤ 2 s), no HTTP request; at most 32 at
+  once; Wi-Fi groups use the Wi-Fi `Network`'s socket factory, the hotspot the default factory.
+  Cancelling a scan closes the probes' sockets.
+
+**Pinned TLS** (`PinnedTls`, brief 5.8): `PinnedTrustManager` (an `X509ExtendedTrustManager`,
+so Conscrypt uses it as it is) trusts exactly the certificate whose leaf DER has the pinned
+SHA-256 and ignores validity dates, names and the rest of the chain (the laptop's certificate
+names only `localhost`/`127.0.0.1`); it never accepts client certificates. `PinnedHostnameVerifier`
+accepts any host or IP only if the session's peer certificate matches the pin (a second check
+that a resumed session or another trust manager can't get around). TLS 1.3/1.2 only, HTTP/1.1,
+no redirects, no cache, no cookies, `Proxy.NO_PROXY` (a Wi-Fi proxy must never see the
+traffic), an IPv4-literal-only `Dns` (no lookups), no interceptors, event listeners or
+authenticators, no retry on a new connection. Every socket has `TCP_NODELAY`: with Nagle on,
+the last segment of each JPEG waited for the laptop's delayed ACK (+35 ms per frame on Linux
+loopback; Windows' delayed-ACK timer is 200 ms), which capped the frame rate and dragged the
+quality down. A pin mismatch is recognised by `PinMismatchException` in the cause chain (also
+among suppressed exceptions).
+
+**Storage** (`PhoneCamStore`, one private SharedPreferences file `phonecam`): laptop host, port,
+pin (base64url), name, device id, the interface it was last found on, same-Wi-Fi flag, the
+encrypted token, "first stream done", the last welcome's format, the "session active" flag, the
+last stop reason, "battery prompt shown", "notification prompt shown" and the settings.
+Settings defaults: back camera, rotation Auto, framing Fit, Flip off, Balanced, frame rate "Same
+as the laptop", "Start sending when I open the app" unset (off until the first successful stream
+since pairing, then on unless turned off), zoom 0. The token is encrypted with an AES-256-GCM
+key in the Android Keystore (alias `phonecam_device_token`, non-exportable), created without
+`setUserAuthenticationRequired` and without `setUnlockedDeviceRequired` (the service must decrypt
+it while the phone is locked); the keystore makes a fresh random 12-byte IV per encryption, stored
+with the ciphertext as base64(version 1 | IV | ciphertext + tag). Decrypted once per Start
+(interpretation h): only definite failures (missing key, authentication-tag mismatch, invalidated
+key, a blob that isn't ours) delete the pairing ("PhoneCam can't read its saved pairing any
+more (…). Pair again.", `StartProblem.PAIRING_LOST`; the laptop isn't blamed, since it still
+knows the phone); anything else (on Android 13+ also a keystore error marked transient) keeps it and shows
+"PhoneCam couldn't read its saved pairing just now. Tap Start sending to try again…". **Forget
+this laptop** deletes the pairing keys and the keystore key; settings stay.
+
+**Notifications** (`StreamNotifications`): channel "Camera streaming" (`IMPORTANCE_LOW`, no
+badge) for the ongoing notification: `setOngoing(true)` (the locked-phone and "Clear all"
+protection only applies then), silent, `PRIORITY_LOW`, private on the lock screen with the public
+version "PhoneCam is sending video", `FOREGROUND_SERVICE_IMMEDIATE`; tap opens the app; actions
+**Pause**/**Resume**, **Switch camera** (only with both a back and a front camera) and **Stop**;
+a delete intent. Channel "PhoneCam alerts" (`IMPORTANCE_DEFAULT`) for the end-of-session alerts
+(auto-cancel). Every `PendingIntent` is explicit (our service or activity) and immutable; there
+are no broadcast receivers. Updates go through `NotificationGate` (owner decision 4, "respect the
+swipe"): a change of status or of the pause choice is posted at once, also after the user swiped
+the notification away (Android 14+ allows that); fps-only text changes are posted at most every
+3 s and never after a swipe. The activity always shows the live state. Screen and notification
+wording differ on purpose (interpretation l), and no "0 fps" appears before the first ack.
+Without `POST_NOTIFICATIONS` nothing is posted and the service still runs (Android's Task
+Manager shows it).
+
+**Main screen** (`MainActivity`, `MainScreen`): status line; the big **Start sending** / **Stop**
+(or **Reconnect** after laptop not found, busy or replaced); **Pause**/**Resume** while
+connected; a secondary **Reconnect**, **Start sending** (camera blocked, Do Not Disturb) or
+**Open app settings** (camera refused for good); the preview while streaming; the pairing steps
+when not paired (and after a certificate change); the zoom slider; Settings (Camera, Rotation,
+Framing, Flip, Quality, Frame rate, "Start sending when I open the app", all applied live);
+"Keep running in the background"; Paired laptop (name, "Address: <ip>, port <n>", the short
+fingerprint `AB:CD:EF:01…12:34:56:78` to compare with the panel's footer, **Forget this
+laptop**); **Copy diagnostics** and the version. `filterTouchesWhenObscured` on Start, Pause, the
+secondary button and the positive buttons of the pairing confirmation and the camera
+explanation.
+
+- **Permission order:** no system prompt before the pairing confirmation. Start → a one-sentence
+  explanation ("Allow the camera") → Android's `CAMERA` prompt, at every Start where it isn't
+  granted ("Only this time" lasts only until the FGS stops). A refusal counts as "for good" (then
+  "PhoneCam needs the camera. Android won't ask again…" with **Open app settings**) only by
+  comparing `shouldShowRequestPermissionRationale` before and after the request: a dismissed
+  first prompt isn't "for good" (interpretation k). Then, on Android 13+, "Allow notifications"
+  → Android's prompt, at most once ever (interpretation j); afterwards the Keep running card
+  offers **Notification settings**. PhoneCam starts whatever the notification answer is.
+  Permissions are re-read in `onResume`.
+- **Battery:** right after the first successful stream, once, "Keep PhoneCam running" →
+  **Continue** → `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, falling back to
+  `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`, then the app's details page. Google Play's
+  policy restricts this request to some app types; it isn't enforced for a sideloaded APK, and a
+  camera that must keep streaming with the screen off is the case the exemption exists for.
+  Re-check this if the app ever goes to Play. The card's **Allow background activity** and **Tips
+  for your phone** appear only after the first successful stream too.
+- **Keep PhoneCam running screen:** notification and battery status, tips for the maker from
+  `Build.MANUFACTURER` (then `Build.BRAND`): vivo/iQOO, Xiaomi/Redmi/POCO, OPPO, realme, OnePlus,
+  Huawei/Honor, Samsung (a fallback "if PhoneCam still stops…", since One UI 6+ honours FGS for
+  apps targeting Android 14+), others; careful "look for similar words" wording; **Open
+  PhoneCam's app settings**.
+- **Auto-start** (owner decision 7): "Start sending when I open the app" fires on any return to
+  PhoneCam the user makes (launch, back from Home or Recents, also when the phone killed the
+  process meanwhile and the activity comes back from its saved state), never after a rotation, a
+  pairing link, an alert tap, the screen turning on, or coming back from a settings page PhoneCam
+  opened. Not while a session runs, a pairing is pending, or the app isn't paired. The rule for a
+  new or recreated activity is `ui/AutoStartRules` (unit-tested); `onRestart` covers a live
+  activity, and a link or alert arriving through `onNewIntent` blocks the auto-start. A
+  recreated activity (after the phone killed the process, or from Recents) gets the intent that
+  first created its task again, which may be an old pairing link or alert tap: that replayed
+  intent neither runs (the link is never read again) nor blocks the auto-start. Opening
+  PhoneCam from Recents counts, and an activity restored from saved state goes by how the user
+  left.
+- **How the last session ended** (checked when the view model is created): the "session active"
+  flag set with no session running means the process was killed during a session. On API 30+
+  the newest `ApplicationExitInfo` decides: `REASON_PACKAGE_UPDATED` (API 34+) → "PhoneCam was
+  updated, which stopped the video." (owner decision 8); `REASON_USER_REQUESTED` → "PhoneCam was
+  stopped (from Active apps, Recents or Force stop). Tap Start sending to continue.", except on
+  API 30–33 when its timestamp is not after `PackageInfo.lastUpdateTime` (then it was the
+  update); anything else, and every case on API 26–29 → "PhoneCam was stopped by the phone while
+  it was sending video…" with **Keep PhoneCam running**.
+- **Copy diagnostics** (`Diagnostics.build`, users may paste it into public issues): app
+  version, protocol version, Android release and API level, model, state, last stop reason, last
+  close code, encode time, effective and target fps, frames accepted per second, ack latency,
+  JPEG quality and the numeric last exit reason (never `getDescription()`). It has no parameter
+  for the token, the code, names, addresses or the fingerprint.
+
+### Deliberate differences from `app.js`
+
+| Topic | Phone page (`app.js`) | Android app |
+|---|---|---|
+| Background | camera off and no reconnect while hidden | camera FGS: streams and reconnects in the background until Stop |
+| Laptop identity | the browser's certificate exception (warning about weekly, per address) | pins the SHA-256 from the QR; never a warning; a mismatch → one pinned scan, then "certificate changed" |
+| New laptop address | pair again | finds the laptop by its pinned certificate (discovery) |
+| Pairing | redeems the code at once | asks for confirmation for every valid link; doesn't redeem for the laptop it already has |
+| Auto-start | "Auto-start camera when this page opens", on by default | "Start sending when I open the app", off until the first successful stream after pairing, then on |
+| Framing | blur / bars / fill on a W×H canvas | Fit / Fill (crop to the laptop's width:height); frames are the camera's size, not scaled to W×H |
+| Rotation | 0 by default, **Rotate** button | Auto by default (follows the phone), or 0/90/180/270 |
+| Frame rate | user's choice; higher choices disabled; "Picture choppy?" hint | user's choice capped at the laptop's; the governor lowers the rate by itself when encoding is slow |
+| Pending frame | skips a frame while the window is full | keeps the newest frame and sends it on the next ack (≤ 1 s old) |
+| Busy (4423) | no automatic retry | no automatic retry, and the service stops after 30 minutes |
+| Camera problems | `getUserMedia` errors | CameraX states, black-frame detection for the Quick Settings toggle, Do Not Disturb |
+| After 3 failed reconnects | suggests reloading | no such hint (no certificate exception can expire) |
+| Screen | Dim screen, keep screen awake | not needed (screen may lock); partial wake lock |
+| Status line | fps | fps and quality; notification wording differs (interpretation l) |
+| Name on the laptop | the model the browser reports, else "Phone" | "<device name> (app)" |
+
+The same as the page: the close-code rules otherwise, the backoff (1, 2, 4, 8, 10 s; 10 s after
+`bye`), connect 8 s and welcome 10 s timeouts, ping every 5 s and 15 s silence, the adaptive
+quality rules, releasing the camera after 30 s without the laptop, the front camera unmirrored
+with a Flip setting, frame rate "Same as the laptop" by default, and the Zoom control.
+
+### Interpretations and owner decisions (as built)
+
+Decisions taken where the brief left room or the platform differed (the letters are referred to
+above):
+
+- (a) Certificate mismatch → one pinned-only discovery scan, then CERT_CHANGED (owner decision 5).
+- (b) The first network failure scans at once, then 30 s / 1 min / 2 min / 5 min; a welcome
+  timeout or an HTTP refusal never scans.
+- (c) Fatal camera errors stop the service with an error alert.
+- (d) Black-frame thresholds (mean ≤ 20, peak ≤ 28, 2 s) are provisional, to be tuned on a real
+  phone.
+- (e) The virtual camera's idle pictures use neutral app/page wording (owner decision 6).
+- (f) After a certificate change the stored pairing is kept; the screen shows the pairing steps.
+- (g) The wake lock is held for the whole session, including user-paused and busy.
+- (h) The token is decrypted once per Start; only definite keystore failures delete the pairing.
+- (i) The pairing confirmation is shown for every valid link, including "already paired" ones, so
+  a web page can't silently change the stored address.
+- (j) The notification permission is asked at most once; afterwards the Keep running card offers
+  the notification settings.
+- (k) A dismissed first camera prompt isn't "permanently denied" (rationale before/after rule).
+- (l) Screen wording follows 5.6, notification wording 5.2; no "0 fps" before the first ack.
+- (m) Alert wording the brief doesn't give: "PhoneCam stopped: the laptop was busy", "PhoneCam:
+  pair again" (certificate change), "PhoneCam stopped: camera problem".
+- (n) Network security config: cleartext off and an empty trust-anchors set.
+- (o) Fill crops to the laptop's own width:height from `welcome` (default 16:9).
+- (p) Hotspot on/off produces no network callback; the reconnect backoff (≤ 10 s) covers it.
+- (q) At a clean end, `stopForeground(REMOVE)` runs before the alert is posted; with `CAMERA`
+  missing at `ACTION_START`, `startForeground` still runs first, then the service stops.
+- (r) `ProfileInstallReceiver` removed (owner decision 3).
+- (s) No expiry on a pending pairing confirmation.
+- (t) The e2e `wire_fps` is the throughput of pre-encoded frames with no 30 fps cap, not the
+  app's frame rate; the phone's real fps and encode time need a phone.
+- (u) `:core:e2eTest` always reruns (the Python server is outside Gradle's inputs).
+- (v) `tools/make_launcher_icon.py` rebuilds the adaptive icon from `web/phone/icon-512.png`.
+- Owner decisions: 1 signing by `build_apk.sh` with apksigner only (keys from four environment
+  secrets, never in Gradle); 2 zoom slider; 3 remove both merged-manifest extras; 4 respect the
+  notification swipe; 5 certificate mismatch "scan once, then stop"; 6 neutral idle pictures;
+  7 auto-start on any return the user makes; 8 the "updated" message. compileSdk 37 / targetSdk
+  36 / minSdk 26; Views, no Compose, no Material Components, no Robolectric; English only.
+
+### Platform notes (checked December 2026)
+
+Rules checked on developer.android.com that turned out different from, or sharper than, the
+brief:
+
+- CameraX 1.7.0 deprecates `Camera2Interop.Extender`: frame rates go through
+  `SessionConfig.setFrameRateRange` with a supported range (an unsupported one throws at bind);
+  don't bind loose use cases and a `SessionConfig` to the same lifecycle owner.
+- `FOREGROUND_SERVICE_TYPE_CAMERA` exists only from API 30: pass 0 below.
+- The `startForeground` deadline is "a few seconds": call it first. With battery optimisation
+  turned off, a background start gets past `ForegroundServiceStartNotAllowedException` and then
+  fails with `SecurityException`: "background activity allowed" never means "camera allowed".
+- `START_NOT_STICKY` never restarts with a null intent; only pending start intents arrive in a
+  fresh instance, which continues only for the explicit user start.
+- FGS notifications are dismissible from Android 13; the locked-phone / "Clear all" protection of
+  Android 14 applies only with `setOngoing(true)`. `notify(sameId)` re-posts a dismissed
+  notification, which led to owner decision 4.
+- `REASON_USER_REQUESTED` (API 30) also covers Settings > Force stop and removing the app from
+  Recents; updates have `REASON_PACKAGE_UPDATED` from API 34, and on API 30–33 show up as
+  `REASON_USER_REQUESTED` no newer than `lastUpdateTime`.
+- `PENDING_OPEN` is a state type (possibly without an error); `ERROR_OTHER_RECOVERABLE_ERROR` is a
+  device error, not another app; `ERROR_DO_NOT_DISTURB_MODE_ENABLED` (some Android 9 devices) was
+  missing from the brief. No page documents how the Quick Settings toggle shows up at the error
+  level (not verified), hence the toggle hint in the "Camera blocked" message as well.
+- "Only this time" camera access lasts until the FGS stops: check `CAMERA` at every Start.
+- Android 15+: network requests outside a valid process lifecycle throw: all networking runs
+  while the FGS runs or the activity is visible, and is cancelled before `stopSelf`.
+- Doze: the docs list network as restricted during Doze (light Doze too: screen off, on
+  battery) without an FGS exception; only the battery-optimisation exemption is documented to
+  keep network and wake locks in Doze. Hence the battery dialog, and the unplugged screen-off
+  test in the phone checklist.
+- Orientation and resizability locks are already ignored on large screens (smallest width
+  ≥ 600 dp) at targetSdk 36 on Android 16+; edge-to-edge and predictive back apply at 35/36.
+- Chrome's APK download warning wording isn't documented: the guide says "choose to download it
+  anyway (for example **Download anyway**)".
+- Samsung: One UI 6+ honours foreground services of apps targeting Android 14+, so its tip is a
+  fallback.
+- Developer verification: enforcement began on 30 September 2026 in Brazil, Indonesia, Singapore
+  and Thailand, only for installs from seven participating app stores; direct installs like
+  PhoneCam's aren't covered until the global rollout announced for 2027 (certified Android 8+
+  devices). Registration needs the package name and the signing certificate's SHA-256, and
+  holding the key; a free limited-distribution account covers a small number of devices (50 when
+  checked, each accepting an invitation). See `source/android/README.md`.
+- Android 17 QPR2 (API 37.2) reports `REASON_MEMORY_LIMITER` (17) for its new memory limits;
+  Android 17.0 and QPR1 (API 37.0 and 37.1) report `REASON_OTHER` and put
+  "MemoryLimiter:AnonSwap" in `getDescription()`, which the app never reads. Either way a
+  session cut short like this shows "stopped by the phone", and the diagnostics carry only the
+  numeric exit reason.
+
+### Raising targetSdk to 37
+
+v1 targets 36 on purpose (lint's `OldTargetApi` is disabled in `app/build.gradle.kts`). Targeting
+37 (Android 17) needs:
+
+- **The target number, in three places:** `targetSdk` in `app/build.gradle.kts`; `TARGET_SDK`
+  in `tools/check_apk.py`, which checks minSdk 26 and targetSdk 36 as fixed values as well as
+  against the Gradle file (so changing only the Gradle file fails `build_apk.sh` and
+  `tests/test_android_apk.py`); and `tests/test_android_check_apk.py`: the 36s in its Gradle,
+  badging and xmltree fixtures and in its bad-badging case that changes 36 to 37, and
+  `test_min_and_target_sdk_are_fixed_whatever_the_gradle_file_says`, which must then try a
+  level other than 37.
+- **Local network protection.** At target 37, TCP connections to the local network need the
+  runtime permission `ACCESS_LOCAL_NETWORK` ("Nearby devices" group); without it they just time
+  out (at 36, `INTERNET` implies local network access and the docs say not to declare it). So:
+  add it to the manifest and to `EXPECTED_PERMISSIONS` in `tools/check_apk.py` (the badging
+  check `build_apk.sh` and `tests/test_android_apk.py` run; the badging fixture of
+  `tests/test_android_check_apk.py` follows that set, but its bad-badging case that adds
+  `ACCESS_LOCAL_NETWORK` then needs another permission); request it with a one-line
+  explanation before `POST /api/pair` and before any other LAN traffic (discovery, every
+  reconnect), re-check it at every service start (revocation silently blocks traffic); handle
+  denial and revocation with "Allow Nearby devices" and a settings button instead of "Laptop not
+  reachable" (check `checkSelfPermission` instead of reading meaning into a timeout). Android 17
+  defines the local network by interface type (broadcast-capable Wi-Fi or Ethernet; not
+  cellular, not VPN), not by address ranges, and the docs don't say whether the phone's own
+  hotspot (tethering) interface counts: test the hotspot case on a real Android 17 phone before
+  raising the target. The app's address policy keeps its own ranges, which aren't the
+  platform's definition. (An `NsdManager` system picker would avoid the permission, but only if
+  the laptop advertised itself over mDNS, which it doesn't.)
+- **Certificate transparency** is on by default at 37 (opt-in on Android 16 at 36). The docs
+  don't address an app-supplied trust manager: add `<certificateTransparency enabled="false"/>`
+  to `base-config` (harmless: the app only talks to the pinned laptop), or test with the custom
+  trust manager. ECH also turns on at 37; it has no effect on IP-address connections.
+- **Orientation locks:** already ignored on large screens at 36 on Android 16+; at 37 the
+  temporary opt-out disappears. The app has no lock and doesn't use the opt-out.
+- **IntentSender background-activity-launch hardening:** check the notification
+  `PendingIntent`s (explicit and immutable today; none uses
+  `MODE_BACKGROUND_ACTIVITY_START_ALLOWED`).
+- Remove the lint `OldTargetApi` exception. Play Protect also warns about apps targeting more than
+  two versions below the latest, so keep the target current in later releases.
+
+### Build and signing
+
+`source/android/build_apk.sh` (bash; any failure stops it; details in `source/android/README.md`):
+
+1. `:core:test`.
+2. `:core:e2eTest` (needs `PHONECAM_PYTHON` with the laptop app's requirements;
+   `PHONECAM_SKIP_E2E=1` skips it, loudly).
+3. `:app:testReleaseUnitTest`.
+4. `:app:lintRelease` (errors fail).
+5. `:app:assembleRelease` (R8), then a `zipalign` check for 16 KB page alignment.
+6. Sign with apksigner, v2 + v3 only (v1 JAR signatures are never checked on Android 8+; no v4
+   file). The permanent key comes from `PHONECAM_KEYSTORE_B64`, `PHONECAM_KEYSTORE_PASSWORD`,
+   `PHONECAM_KEY_ALIAS` and `PHONECAM_KEY_PASSWORD` (passwords passed as `env:NAME`, never on a
+   command line; shell tracing off). When none is set, a throwaway key made by
+   `tools/make_release_key.py` in a temporary folder outside the repository, deleted at exit and
+   announced loudly; only some set is an error.
+7. `apksigner verify --print-certs`: exactly one signer, a v2 signature, and one certificate
+   SHA-256 across the schemes (read from either output format, "Signer #1 …" or
+   "V3.0 Signer: …").
+8. `tools/check_apk.py` (see "Permissions").
+9. Copy to `source/phonecam/web/android/PhoneCam.apk` (fails if git would ignore it), print the
+   size (warning above 5 MB) and the signing certificate's SHA-256, and repeat the throwaway
+   warning.
+
+`tools/make_release_key.py` (Python + `cryptography`, so it runs on the laptop): RSA 4096 in a
+PKCS#12 keystore (PBES2/AES-256, HMAC-SHA256), subject `CN=PhoneCam`, valid about 27 years,
+alias `phonecam`, one password for store and key. It writes outside any git checkout (default
+`~/PhoneCam-signing`), refuses to overwrite an existing key, and prints the four values and the
+certificate SHA-256 (with `--no-print-secrets` they stay in its secrets file).
+
+The first committed APK (1.0.0) is signed with a throwaway key: a later build signed with the
+permanent key installs only after the throwaway build is uninstalled, and the throwaway build
+can't be registered for developer verification.
+
 ## Testing
 
 All commands run in `source\` (set `PYTHONDONTWRITEBYTECODE=1` and add `-p no:cacheprovider` to
@@ -631,3 +1376,59 @@ keep the folder clean).
   disconnect, quit while streaming, and the queue's final STOPPING state. With
   `PHONECAM_DSHOW_TEST=1` it also reads the OBS Virtual Camera through DirectShow (OpenCV),
   finding its index by name so the built-in webcam is not opened.
+- Laptop-side tests for the Android app (in the pytest run above): `tests/test_panel_server.py`
+  (the QR URL with and without a 32-byte fingerprint), `tests/test_phone_server.py` (the APK
+  route: 200 with its headers, HEAD, 404), `tests/test_phone_web.py` (CSP rules of the new
+  pages, `package=` equals `applicationId`, the link helpers of `app.js` and `app-install.js`
+  run with Node.js and compared, and simulated page flows; the Node.js parts skip without Node),
+  `tests/test_android_server_harness.py` (the harness below), `tests/test_android_apk.py`
+  (the committed `PhoneCam.apk`: a real APK of a sane size without v1 signature files, then
+  `tools/check_apk.py` and `apksigner verify`, which skip where the Android build tools aren't
+  installed, e.g. on the laptop), and `tests/test_android_check_apk.py` (`tools/check_apk.py`
+  itself with `aapt2` faked, so it runs without the Android SDK: a good APK passes, bad badging
+  or manifest values fail, a missing Gradle file or key is status 2, minSdk and targetSdk are
+  fixed whatever the Gradle file says, and the real `app/build.gradle.kts` sets all five
+  values).
+
+**Android app** (in `source/android`, Linux; JDK 17+, Android SDK with platform 37; see
+`source/android/README.md`):
+
+- `./gradlew :core:test`: core's JVM unit tests (pairing-link parsing and every rejection,
+  fingerprint formats, the address policy (production refuses loopback, public, cellular/VPN;
+  the test policy allows 127/8), discovery candidates, the close-code table including stale
+  connections, backoff, flow control, adaptive quality, the fps governor, the black-frame
+  detector, the notification gate, the controller's state machine, the pinned trust manager and
+  hostname verifier against local TLS servers, JSON, diagnostics, the device name and user
+  agent, including NFC before the cut).
+- `PHONECAM_PYTHON=<python with requirements.txt> ./gradlew :core:e2eTest`: core's pairing
+  client, WebSocket client, discovery and `StreamController` against the REAL phone server.
+  `tests/android_server_harness.py` runs `build_phone_app` with the real `DeviceStore`,
+  `PairingManager`, `ensure_certificate`, `PeerFilter` and `frames.jpeg_to_nv12` on loopback
+  over TLS (only the virtual camera is left out), prints a `ready` line (port, code,
+  fingerprint) and takes JSON commands on stdin (`new_code`, `revoke`, `devices`, `state`,
+  `quit`, `restart`, `exit`); it can bind to 127.0.0.2, which isn't in the certificate, to
+  prove the pinned hostname verifier. Cases: pair, connect and stream 150 synthetic 1280×720
+  JPEGs with every ack and the in-flight limit checked; ping/pong and live/paused state; a wrong
+  fingerprint refused before anything is sent; expired and wrong codes (401, then 429); the
+  Origin on port 443; 127.0.0.2; revoke → 4403 → the pairing forgotten; the same token twice →
+  4409; a stale connection's 4409 ignored; a second device while the first is paused or idle →
+  4409, while it streams → 4423 without automatic retry; quit → 1001 → retries every 10 s and
+  reconnects after a restart; discovery finds the server when the saved host is wrong
+  (candidates 127.0.0.1–20); a different certificate at the saved host → one scan, then stop;
+  `hello` carries the client name and user agent. It prints one `E2E-METRICS` line (also in
+  `core/build/e2e/E2E-METRICS.txt`; harness logs in `core/build/e2e/logs`): `wire_fps` is transport
+  throughput of pre-encoded frames without a 30 fps cap, not the app's frame rate
+  (interpretation t). It always reruns (interpretation u), runs after `:core:test` when both
+  are asked for, and `PHONECAM_SKIP_E2E=1` skips it.
+- `./gradlew :app:testReleaseUnitTest`: the app's JVM tests of its pure parts (camera states,
+  frame-rate ranges, rotations, YUV conversion and the Fill crop, status texts, settings codec,
+  token blob and keystore-error rules, auto-start, camera-permission and exit rules, the main
+  screen model, OEM tips, settings choices, messages). No Robolectric, no instrumented tests (no
+  emulator).
+- `./gradlew :app:lintRelease` (errors fail the build), `./gradlew :app:assembleRelease`, then
+  `python3 tools/check_apk.py app/build/outputs/apk/release/app-release-unsigned.apk`.
+- `./build_apk.sh`: all of the above, then signing, `apksigner verify` and the copy to
+  `phonecam/web/android/PhoneCam.apk` (see "Build and signing").
+- Not testable in the cloud: anything on a real phone (camera, background streaming, Doze,
+  OEM battery managers, the install flow); see the manual checklist in
+  `source/android/README.md`.
