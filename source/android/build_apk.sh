@@ -118,18 +118,25 @@ else
        "first, and this build can't be registered for Android developer verification." \
        "Create the permanent key with source/android/tools/make_release_key.py."
 fi
+# v2 + v3 only: v1 (JAR) signatures are never checked on Android 8+ (minSdk 26); no v4 file.
 SIGNED="$WORK/PhoneCam.apk"
 "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-type PKCS12 --ks-key-alias "$PHONECAM_KEY_ALIAS" \
   --ks-pass env:PHONECAM_KEYSTORE_PASSWORD --key-pass env:PHONECAM_KEY_PASSWORD \
+  --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
   --v4-signing-enabled false --out "$SIGNED" "$UNSIGNED" \
   || fail "apksigner could not sign with this keystore (wrong password or alias?)."
 
 # ------------------------------------------------------------------ 7-8: verify and check
 say "7/9 apksigner verify --print-certs"
 VERIFY="$("$BUILD_TOOLS/apksigner" verify --print-certs -v "$SIGNED")" || fail "apksigner verify failed."
-printf '%s\n' "$VERIFY" | grep -E "^Verified using v[23] scheme|^Signer #1 certificate (DN|SHA-256)" || true
-CERT_SHA256="$(printf '%s\n' "$VERIFY" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
+printf '%s\n' "$VERIFY" | grep -E "^Verified using v[23] scheme|^Number of signers|[Ss]igner.*certificate (DN|SHA-256)" || true
+# apksigner labels the signer "Signer #1" or, with -v in newer build-tools, "V3.0 Signer:".
+printf '%s\n' "$VERIFY" | grep -qx "Number of signers: 1" || fail "The APK must have exactly one signer."
+CERT_SHA256="$(printf '%s\n' "$VERIFY" \
+  | sed -nE 's/^.*[Ss]igner.*certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' | sort -u)"
 [ -n "$CERT_SHA256" ] || fail "Could not read the signing certificate's SHA-256."
+[ "$(printf '%s\n' "$CERT_SHA256" | wc -l | tr -d ' ')" = "1" ] \
+  || fail "The APK's signature schemes name different certificates (key rotation is not used)."
 printf '%s\n' "$VERIFY" | grep -q "^Verified using v2 scheme (APK Signature Scheme v2): true" \
   || fail "The APK has no v2 signature."
 

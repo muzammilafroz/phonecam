@@ -7,6 +7,12 @@ Android SDK build-tools.
 
     python3 check_apk.py [--aapt2 PATH] [--gradle-file app/build.gradle.kts] PhoneCam.apk
 
+The expected versionCode and versionName come from app/build.gradle.kts (the default
+--gradle-file). If that file is missing, or any of applicationId, versionCode, versionName,
+minSdk and targetSdk can't be read from it, the tool stops with status 2 rather than quietly
+skipping those checks. minSdk and targetSdk are also checked against fixed values
+(MIN_SDK, TARGET_SDK below), so raising targetSdk means changing it here too, on purpose.
+
 Exit status 0 = all checks passed, 1 = a check failed, 2 = could not run.
 """
 
@@ -22,6 +28,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 PACKAGE = "io.github.muzammilafroz.phonecam"
+# Owner decision 5: minSdk 26, targetSdk 36. Targeting 37 needs the changes DESIGN.md lists
+# (ACCESS_LOCAL_NETWORK among them), so it must be a deliberate edit here as well.
+MIN_SDK = 26
+TARGET_SDK = 36
+GRADLE_KEYS = ("applicationId", "versionCode", "versionName", "minSdk", "targetSdk")
 
 # ANDROID_APP_BRIEF.md 5.7: exactly these, nothing more (including what libraries merge in).
 EXPECTED_PERMISSIONS = frozenset({
@@ -95,9 +106,20 @@ def _is_true(value: str | None) -> bool:
     return value is not None and value.lower() in ("true", "0xffffffff", "-1")
 
 
+class CannotRun(Exception):
+    """The check can't be done properly (exit status 2)."""
+
+
 def read_gradle_expectations(path: Path) -> dict[str, str]:
-    """applicationId, versionCode, versionName, minSdk, targetSdk from app/build.gradle.kts."""
-    text = path.read_text(encoding="utf-8")
+    """applicationId, versionCode, versionName, minSdk, targetSdk from app/build.gradle.kts.
+
+    Raises CannotRun when the file can't be read or any of the five is missing: a check
+    that silently skips them would pass an APK with the wrong versions.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise CannotRun(f"could not read the Gradle file {path}: {exc}") from exc
     out: dict[str, str] = {}
     for key in ("applicationId", "versionName"):
         m = re.search(rf'^\s*{key}\s*=\s*"([^"]+)"', text, re.M)
@@ -107,6 +129,9 @@ def read_gradle_expectations(path: Path) -> dict[str, str]:
         m = re.search(rf"^\s*{key}\s*=\s*(\d+)", text, re.M)
         if m:
             out[key] = m.group(1)
+    missing = [key for key in GRADLE_KEYS if key not in out]
+    if missing:
+        raise CannotRun(f"could not find {', '.join(missing)} in the Gradle file {path}")
     return out
 
 
@@ -125,8 +150,15 @@ def find_aapt2(explicit: str | None) -> str | None:
 
 
 def check(apk: Path, aapt2: str, gradle_file: Path | None) -> list[str]:
-    """All problems found (empty list = the APK passes)."""
+    """All problems found (empty list = the APK passes).
+
+    With ``gradle_file`` None only the fixed expectations (package, MIN_SDK, TARGET_SDK) are
+    checked, not versionCode/versionName; the command line always passes a file. Raises
+    CannotRun if the Gradle file can't be used.
+    """
     problems: list[str] = []
+    # Read the Gradle file first: a bad path must stop the check before anything is reported.
+    from_gradle = read_gradle_expectations(gradle_file) if gradle_file is not None else {}
     badging = subprocess.run([aapt2, "dump", "badging", str(apk)], capture_output=True,
                              text=True, check=True).stdout
     tree_text = subprocess.run([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml", str(apk)],
@@ -139,15 +171,16 @@ def check(apk: Path, aapt2: str, gradle_file: Path | None) -> list[str]:
     package, version_code, version_name = m.groups()
     min_sdk = re.search(r"^minSdkVersion:'(\d+)'", badging, re.M)
     target_sdk = re.search(r"^targetSdkVersion:'(\d+)'", badging, re.M)
-    expected = {"applicationId": PACKAGE}
-    if gradle_file is not None and gradle_file.is_file():
-        expected.update(read_gradle_expectations(gradle_file))
     actual = {"applicationId": package, "versionCode": version_code, "versionName": version_name,
               "minSdk": min_sdk.group(1) if min_sdk else "?",
               "targetSdk": target_sdk.group(1) if target_sdk else "?"}
-    for key, want in expected.items():
+    for key, want in from_gradle.items():
         if actual.get(key) != want:
-            problems.append(f"{key} is {actual.get(key)!r}, expected {want!r}")
+            problems.append(f"{key} is {actual.get(key)!r}, but {gradle_file} says {want!r}")
+    # Fixed too, so no Gradle-file mistake can let a different minSdk or targetSdk through.
+    for key, want in (("minSdk", str(MIN_SDK)), ("targetSdk", str(TARGET_SDK))):
+        if actual[key] != want:
+            problems.append(f"{key} is {actual[key]!r}, must be {want!r} (MIN_SDK/TARGET_SDK in check_apk.py)")
     if package != PACKAGE:
         problems.append(f"package is {package!r}, must always be {PACKAGE!r}")
 
@@ -221,7 +254,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("apk", type=Path)
     parser.add_argument("--aapt2", help="path to aapt2 (default: newest in $ANDROID_HOME/build-tools)")
     parser.add_argument("--gradle-file", type=Path, default=here.parent / "app" / "build.gradle.kts",
-                        help="app/build.gradle.kts to read the expected ids and versions from")
+                        help="app/build.gradle.kts to read the expected ids and versions from "
+                             "(it must exist and set applicationId, versionCode, versionName, minSdk "
+                             "and targetSdk)")
     args = parser.parse_args(argv)
     aapt2 = find_aapt2(args.aapt2)
     if not aapt2 or not args.apk.is_file():
@@ -229,6 +264,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         problems = check(args.apk, aapt2, args.gradle_file)
+    except CannotRun as exc:
+        print(f"check_apk: {exc}", file=sys.stderr)
+        return 2
     except (OSError, subprocess.CalledProcessError) as exc:
         print(f"check_apk: could not inspect the APK: {exc}", file=sys.stderr)
         return 2
