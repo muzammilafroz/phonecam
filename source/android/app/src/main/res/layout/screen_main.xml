@@ -1,0 +1,375 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The main screen (brief 5.6): messages, pairing steps, status + Start sending / Stop + Pause +
+    preview + zoom, settings, "Keep running in the background", the paired laptop, diagnostics.
+    The activity shows and hides the cards; side and bar paddings come from the window insets.
+-->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/main_screen"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/app_name"
+            android:textAppearance="@android:style/TextAppearance.Material.Headline" />
+
+        <!-- A message (pairing result, "PhoneCam was stopped…") until the user taps OK. -->
+        <LinearLayout
+            android:id="@+id/message_card"
+            style="@style/PhoneCam.Card"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <TextView
+                android:id="@+id/message_text"
+                style="@style/PhoneCam.Body" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="end"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/message_action"
+                    style="@style/Widget.PhoneCam.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/msg_keep_running_action"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/message_dismiss"
+                    style="@style/Widget.PhoneCam.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/msg_ok" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Checking a link, pairing or forgetting: wait. -->
+        <LinearLayout
+            android:id="@+id/busy_card"
+            style="@style/PhoneCam.Card"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ProgressBar
+                style="?android:attr/progressBarStyleSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:indeterminate="true" />
+
+            <TextView
+                android:id="@+id/busy_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:textAppearance="@android:style/TextAppearance.Material.Body1" />
+        </LinearLayout>
+
+        <!-- Not paired: how to pair (brief 5.3). -->
+        <LinearLayout
+            android:id="@+id/pairing_steps_card"
+            style="@style/PhoneCam.Card"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/PhoneCam.CardTitle"
+                android:text="@string/pairing_steps_title" />
+
+            <TextView
+                style="@style/PhoneCam.Body"
+                android:lineSpacingExtra="4dp"
+                android:text="@string/pairing_steps" />
+        </LinearLayout>
+
+        <!-- Status, Start sending / Stop, Pause, preview and zoom. -->
+        <LinearLayout
+            android:id="@+id/status_card"
+            style="@style/PhoneCam.Card">
+
+            <TextView
+                android:id="@+id/status_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:textAppearance="@android:style/TextAppearance.Material.Subhead" />
+
+            <!-- filterTouchesWhenObscured: this button can say "Start sending" (camera blocked)
+                 or "Reconnect", which may start the camera (brief 5.6, 5.8). -->
+            <Button
+                android:id="@+id/status_action"
+                style="@style/Widget.PhoneCam.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:filterTouchesWhenObscured="true"
+                android:visibility="gone" />
+
+            <FrameLayout
+                android:id="@+id/preview_frame"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@color/preview_background"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/preview"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@string/main_preview_description"
+                    android:maxHeight="@dimen/preview_max_height"
+                    android:scaleType="fitCenter" />
+            </FrameLayout>
+
+            <!-- filterTouchesWhenObscured: no tapjacking of Start (brief 5.6). -->
+            <Button
+                android:id="@+id/start_button"
+                style="@style/Widget.PhoneCam.Button.Primary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:filterTouchesWhenObscured="true"
+                android:text="@string/main_start" />
+
+            <!-- filterTouchesWhenObscured: as "Resume" it reopens the camera. -->
+            <Button
+                android:id="@+id/pause_button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:filterTouchesWhenObscured="true"
+                android:text="@string/action_pause"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/zoom_label"
+                style="@style/PhoneCam.SettingLabel"
+                android:labelFor="@id/zoom_bar"
+                android:text="@string/main_zoom" />
+
+            <!-- saveEnabled="false" here and on the settings below: they are always set from
+                 the stored settings; a restored (older) widget state would otherwise fire the
+                 change listeners and overwrite newer settings. -->
+            <SeekBar
+                android:id="@+id/zoom_bar"
+                style="@style/PhoneCam.Setting"
+                android:saveEnabled="false" />
+        </LinearLayout>
+
+        <!-- Settings (brief 5.6): applied live to a running stream. -->
+        <LinearLayout
+            android:id="@+id/settings_card"
+            style="@style/PhoneCam.Card">
+
+            <TextView
+                style="@style/PhoneCam.CardTitle"
+                android:layout_marginBottom="0dp"
+                android:text="@string/settings_title" />
+
+            <TextView
+                style="@style/PhoneCam.SettingLabel"
+                android:labelFor="@id/camera_spinner"
+                android:text="@string/setting_camera" />
+
+            <Spinner
+                android:id="@+id/camera_spinner"
+                style="@style/PhoneCam.Setting"
+                android:saveEnabled="false" />
+
+            <TextView
+                style="@style/PhoneCam.SettingLabel"
+                android:labelFor="@id/rotation_spinner"
+                android:text="@string/setting_rotation" />
+
+            <Spinner
+                android:id="@+id/rotation_spinner"
+                style="@style/PhoneCam.Setting"
+                android:saveEnabled="false" />
+
+            <TextView
+                style="@style/PhoneCam.SettingLabel"
+                android:labelFor="@id/framing_spinner"
+                android:text="@string/setting_framing" />
+
+            <Spinner
+                android:id="@+id/framing_spinner"
+                style="@style/PhoneCam.Setting"
+                android:saveEnabled="false" />
+
+            <TextView
+                style="@style/PhoneCam.SettingLabel"
+                android:labelFor="@id/quality_spinner"
+                android:text="@string/setting_quality" />
+
+            <Spinner
+                android:id="@+id/quality_spinner"
+                style="@style/PhoneCam.Setting"
+                android:saveEnabled="false" />
+
+            <TextView
+                style="@style/PhoneCam.SettingLabel"
+                android:labelFor="@id/fps_spinner"
+                android:text="@string/setting_frame_rate" />
+
+            <Spinner
+                android:id="@+id/fps_spinner"
+                style="@style/PhoneCam.Setting"
+                android:saveEnabled="false" />
+
+            <Switch
+                android:id="@+id/flip_switch"
+                style="@style/PhoneCam.Setting"
+                android:layout_marginTop="12dp"
+                android:saveEnabled="false"
+                android:text="@string/setting_flip"
+                android:textAppearance="@android:style/TextAppearance.Material.Body1" />
+
+            <Switch
+                android:id="@+id/start_on_open_switch"
+                style="@style/PhoneCam.Setting"
+                android:layout_marginTop="4dp"
+                android:saveEnabled="false"
+                android:text="@string/setting_start_on_open"
+                android:textAppearance="@android:style/TextAppearance.Material.Body1" />
+
+            <TextView
+                android:id="@+id/start_on_open_hint"
+                style="@style/PhoneCam.Caption"
+                android:text="@string/setting_start_on_open_later"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Keep running in the background (brief 5.6). -->
+        <LinearLayout
+            android:id="@+id/keep_running_card"
+            style="@style/PhoneCam.Card">
+
+            <TextView
+                style="@style/PhoneCam.CardTitle"
+                android:text="@string/keep_running_title" />
+
+            <TextView
+                android:id="@+id/notifications_text"
+                style="@style/PhoneCam.Body" />
+
+            <Button
+                android:id="@+id/notification_settings_button"
+                style="@style/Widget.PhoneCam.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/notification_settings"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/background_text"
+                style="@style/PhoneCam.Body"
+                android:layout_marginTop="8dp"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/background_buttons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/battery_button"
+                    style="@style/Widget.PhoneCam.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/allow_background" />
+
+                <Button
+                    android:id="@+id/tips_button"
+                    style="@style/Widget.PhoneCam.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/phone_tips" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- The paired laptop (brief 5.6). -->
+        <LinearLayout
+            android:id="@+id/laptop_card"
+            style="@style/PhoneCam.Card">
+
+            <TextView
+                style="@style/PhoneCam.CardTitle"
+                android:text="@string/laptop_title" />
+
+            <TextView
+                android:id="@+id/laptop_name"
+                style="@style/PhoneCam.Body"
+                android:textAppearance="@android:style/TextAppearance.Material.Subhead" />
+
+            <TextView
+                android:id="@+id/laptop_address"
+                style="@style/PhoneCam.Body"
+                android:layout_marginTop="4dp"
+                android:textIsSelectable="true" />
+
+            <TextView
+                android:id="@+id/laptop_fingerprint"
+                style="@style/PhoneCam.Body"
+                android:layout_marginTop="4dp"
+                android:textIsSelectable="true" />
+
+            <TextView
+                style="@style/PhoneCam.Caption"
+                android:text="@string/laptop_fingerprint_hint" />
+
+            <Button
+                android:id="@+id/forget_button"
+                style="@style/Widget.PhoneCam.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/forget_button" />
+        </LinearLayout>
+
+        <!-- Diagnostics and the version (brief 5.6, 8). -->
+        <LinearLayout
+            style="@style/PhoneCam.Card"
+            android:layout_marginBottom="8dp">
+
+            <TextView
+                style="@style/PhoneCam.CardTitle"
+                android:text="@string/diagnostics_title" />
+
+            <TextView
+                style="@style/PhoneCam.Body"
+                android:text="@string/diagnostics_text" />
+
+            <Button
+                android:id="@+id/diagnostics_button"
+                style="@style/Widget.PhoneCam.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/diagnostics_button" />
+
+            <TextView
+                android:id="@+id/version_text"
+                style="@style/PhoneCam.Caption" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

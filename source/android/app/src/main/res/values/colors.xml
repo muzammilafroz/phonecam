@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The blue of the PhoneCam icon. -->
+    <color name="phonecam_blue">#FF2F7CF6</color>
+    <!-- Screen and cards (dark mode: values-night/colors.xml). -->
+    <color name="screen_background">#FFF3F5F9</color>
+    <color name="card_background">#FFFFFFFF</color>
+    <!-- Behind the preview picture (black bars around a portrait or 4:3 frame). -->
+    <color name="preview_background">#FF000000</color>
+    <!-- The adaptive launcher icon's background gradient (the artwork's top and bottom blue). -->
+    <color name="launcher_background_top">#FF4090FE</color>
+    <color name="launcher_background_bottom">#FF1F60D7</color>
+</resources>

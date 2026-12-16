@@ -814,6 +814,106 @@ select {
   font-size: 14px;
 }
 
+/* ---------------------------------------- the PhoneCam app for Android (choice, tip) */
+
+a {
+  color: #8ab4ff;
+}
+
+/* Links styled as buttons (the intent:// links that open the app, the APK download). */
+a.btn {
+  text-decoration: none;
+}
+
+.screen-text {
+  margin: 0;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.choice-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+.tip-app {
+  position: relative;
+  padding-right: 48px;
+  text-align: left;
+}
+
+.tip a {
+  color: #fff;
+  font-weight: 600;
+}
+
+/* --------------------------------------------- install page (app.html) */
+
+.install {
+  justify-content: flex-start;
+  padding-top: max(24px, env(safe-area-inset-top, 0px));
+}
+
+.install-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.install-step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: left;
+}
+
+.install-step h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+}
+
+.install-step p {
+  margin: 0;
+}
+
+.install-step > div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.step-number {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 30px;
+  text-align: center;
+}
+
 /* ---------------------------------------------------------------- dim mode */
 
 .dim {

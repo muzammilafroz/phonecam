@@ -21,7 +21,8 @@ What it does:
    For the exe, it also checks that the one-file bundle's ``%TEMP%\\_MEI*``
    extraction folder is removed after the quit.
 3. Logs in to the control panel with the URL from ``panel.url`` and reads the
-   pairing code from ``/api/state``.
+   pairing code from ``/api/state`` (its QR URL is ``#pair=<code>&fp=<fingerprint>``;
+   the fingerprint must pin the phone server's certificate, as the Android app does).
 4. Pairs like the phone page does (``POST /api/pair`` with the page's Origin),
    opens ``wss://127.0.0.1:18443/ws``, says hello and gets the welcome.
 5. Streams Pillow-made 1280x720 JPEGs (left half magenta, right half green, a
@@ -45,6 +46,7 @@ Every process this script starts is stopped before it exits.
 from __future__ import annotations
 
 import asyncio
+import base64
 import ctypes
 import io
 import json
@@ -108,6 +110,16 @@ class Results:
 
 
 R = Results()
+
+
+def parse_pair_url(url: str) -> tuple[str, str | None]:
+    """Split the panel's pairing URL ``https://<ip>:<port>/#pair=<code>&fp=<fp>`` into
+    (code, fp); fp is None when the URL has none. Plain string handling only, so
+    tests/test_phone_web.py can check it on Linux (this script needs Windows)."""
+    params = url.split("#", 1)[1].split("&") if "#" in url else [""]
+    code = params[0][len("pair="):] if params[0].startswith("pair=") else ""
+    fp = next((p[len("fp="):] for p in params[1:] if p.startswith("fp=")), None)
+    return code, fp
 
 
 def colour_close(got, want, tol: int = COLOUR_TOLERANCE) -> bool:
@@ -611,10 +623,22 @@ async def scenario(proc: subprocess.Popen, data_dir: Path, secrets_seen: list[st
         pair_url = state["pairing"]["url"]
         if not pair_url or "#pair=" not in pair_url:
             raise RuntimeError(f"no pairing URL in /api/state (network: {state.get('network')})")
-        code = pair_url.split("#pair=", 1)[1]
+        code, fp = parse_pair_url(pair_url)
         secrets_seen.append(code)
-        R.check("pairing URL", pair_url.startswith("https://") and f":{PORT}/#pair=" in pair_url,
-                pair_url.split("#")[0] + "#pair=<code>")
+        R.check("pairing URL", pair_url.startswith("https://") and f":{PORT}/#pair=" in pair_url
+                and bool(code), pair_url.split("#")[0] + "#pair=<code>&fp=<fingerprint>")
+        # The QR code's fingerprint (for the Android app) must pin the server's certificate.
+        pinned = False
+        if fp:
+            try:
+                digest = base64.urlsafe_b64decode(fp + "=" * (-len(fp) % 4))
+                async with http.get(PHONE_ORIGIN + "/api/info",
+                                    ssl=aiohttp.Fingerprint(digest)) as resp:
+                    pinned = resp.status == 200
+            except (ValueError, aiohttp.ClientError) as exc:
+                R.note("pinned request failed", f"{type(exc).__name__}: {exc}")
+        R.check("pairing URL carries the certificate fingerprint (&fp=)", pinned,
+                "matches the server's certificate" if pinned else f"fp {'present' if fp else 'missing'}")
         async with http.get(panel_base + "/api/qr.svg", headers={"Cookie": cookie}) as resp:
             body = await resp.text()
             R.check("panel QR code", resp.status == 200 and "<svg" in body,

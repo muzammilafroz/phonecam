@@ -314,7 +314,7 @@ DEFAULT_CARDS: dict[str, tuple[str, list[str]]] = {
                  "The laptop must be connected to your phone's Wi-Fi hotspot."]),
     "paused": ("Camera paused",
                ["Your phone is connected but is not sending video right now.",
-                "Keep the PhoneCam page open on your phone, with the screen on."]),
+                "Keep PhoneCam running on your phone (the page needs the screen on)."]),
 }
 
 

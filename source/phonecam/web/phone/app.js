@@ -3,9 +3,13 @@
  *
  * The laptop serves this page over HTTPS. It turns the phone's camera into the
  * laptop's webcam:
- *   1. Pairing (once): the QR code on the laptop opens https://<laptop>:8443/#pair=CODE.
- *      We remove the code from the address bar at once, POST it to /api/pair and keep the
- *      device token we get back in localStorage.
+ *   1. Pairing (once): the QR code on the laptop opens https://<laptop>:8443/#pair=CODE&fp=FP
+ *      (FP: the laptop certificate's fingerprint). We remove the code from the address bar
+ *      at once, POST it to /api/pair and keep the device token we get back in localStorage.
+ *      On Android we first offer the PhoneCam app (it keeps streaming in the background):
+ *      an intent:// link hands it the code and fingerprint. Once the app was chosen, this
+ *      page never redeems that code, connects or starts the camera (until the user taps
+ *      "Use this page instead"), so it can't take the camera or the laptop from the app.
  *   2. Connection: wss://<laptop>/ws, "hello" with the token, then the laptop's "welcome"
  *      tells us the output size (W x H), frame rate and how many frames may be in flight.
  *   3. Streaming: camera (or a test pattern with ?test=1) -> <video> -> a W x H canvas
@@ -31,7 +35,32 @@
     token: 'phonecam.v1.token',
     device: 'phonecam.v1.device',     // { device_id, device_name, laptop, paired_at, video }
     settings: 'phonecam.v1.settings',
+    // '1' once the user chose the PhoneCam app for Android (here or on app.html). From
+    // then on this page never pairs, connects or starts the camera, so neither this tab
+    // nor an old home-screen icon with auto-start can take the camera or the laptop
+    // session away from the app. Cleared only by "Use this page instead".
+    // Like all storage it is per origin (laptop address and port): a page or home-screen
+    // icon for a different laptop address doesn't see it (the app's own advice to remove
+    // the older browser pairing covers that case).
+    useApp: 'phonecam.v1.useApp',
+    appTipDismissed: 'phonecam.v1.appTipDismissed',   // '1': hide the "get the app" tip
   });
+
+  // sessionStorage (this tab only): a pairing link waiting to be handed to the app,
+  // { code, fp, at }. app.html uses the same key and format. The code is single use:
+  // once the user chose the app, this page never redeems it.
+  const PENDING_PAIR_KEY = 'phonecam.v1.pendingPair';
+  const PENDING_PAIR_MAX_AGE_MS = 15 * 60 * 1000;     // codes last 10 minutes at most
+
+  // Opens the PhoneCam app for Android with a pairing link (see appIntentUrl). The explicit
+  // package means only the real app can receive the code. tests/test_phone_web.py checks
+  // that this package equals applicationId in source/android/app/build.gradle.kts.
+  const APP_INTENT = '#Intent;scheme=phonecam;package=io.github.muzammilafroz.phonecam;';
+  // What the app accepts in a pairing link: the code, and the certificate fingerprint as
+  // base64url without padding of its 32-byte SHA-256 (43 characters: 256 bits = 42 x 6 + 4,
+  // so the last one holds only 4 bits and its 2 low bits are zero: one of these 16).
+  const APP_CODE_RE = /^[A-Za-z0-9_-]{8,128}$/;
+  const FP_RE = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
   const PROTOCOL_VERSION = 1;
   const RETRY_DELAYS_S = [1, 2, 4, 8, 10];   // reconnect backoff, then stays at 10 s
@@ -90,8 +119,15 @@
   const INVALID_CODE_MESSAGE =
     'This QR code has expired or was already used. On the laptop, click Pair a phone (or New code) and scan again.';
 
-  const UA = navigator.userAgent || '';
+  const UA = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
   const IS_IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+  // Chrome's reduced user agent still says "Android"; userAgentData is a second opinion.
+  // Known gap: with Chrome's "Desktop site" (the default on many large tablets) both say
+  // Linux, so those users get the browser page without the choice or the tip. Deliberately
+  // not guessed from touch support: an intent:// link does nothing on a desktop browser.
+  // app.html tells tablet users to turn Desktop site off.
+  const IS_ANDROID = !IS_IOS && (/Android/i.test(UA) || Boolean(typeof navigator !== 'undefined' &&
+    navigator.userAgentData && navigator.userAgentData.platform === 'Android'));
 
   // ================================================================== state
 
@@ -107,6 +143,9 @@
     pageHidden: false,       // set by visibilitychange/pagehide/freeze, cleared when visible
     storageWorks: true,
     choppySince: 0,          // when the sent rate fell well below the target (0 = not choppy)
+    useApp: false,           // the user chose the Android app (STORAGE_KEYS.useApp)
+    pendingPair: null,       // in-memory copy of the pending pairing link (sessionStorage may fail)
+    appTipDismissed: false,
   };
 
   const conn = {
@@ -223,6 +262,101 @@
     },
   };
 
+  /** sessionStorage (this tab only) that never throws. */
+  const tabStorage = {
+    get(key) {
+      try { return window.sessionStorage.getItem(key); } catch (e) { return null; }
+    },
+    set(key, value) {
+      try { window.sessionStorage.setItem(key, value); return true; } catch (e) { return false; }
+    },
+    remove(key) {
+      try { window.sessionStorage.removeItem(key); } catch (e) { /* nothing to do */ }
+    },
+  };
+
+  // ------------------------------------------------- pairing links (pure; tested with Node.js)
+  // tests/test_phone_web.py runs these with Node.js and checks that app-install.js (which
+  // has its own copy of the link helpers) gives the same results.
+
+  /**
+   * Parse the #hash of a pairing link: "#pair=CODE" or "#pair=CODE&fp=FP" (the laptop's
+   * QR code). Returns null when it is not a pairing link, else { code, fp }: code is ''
+   * when it is damaged, fp is '' when it is missing or not a valid fingerprint.
+   */
+  function parsePairHash(hash) {
+    const text = typeof hash === 'string' ? hash : '';
+    const match = /^#pair=([^&]*)/.exec(text);
+    if (!match) return null;
+    let code = '';
+    try { code = decodeURIComponent(match[1]).trim(); } catch (e) { code = ''; }
+    if (code.length > 200) code = '';
+    let fp = '';
+    for (const part of text.slice(match[0].length).split('&')) {
+      if (!part.startsWith('fp=')) continue;
+      let value = '';
+      try { value = decodeURIComponent(part.slice(3)); } catch (e) { value = ''; }
+      fp = FP_RE.test(value) ? value : '';
+      break;
+    }
+    return { code, fp };
+  }
+
+  /** True when a pairing link has what the Android app needs (a code and a fingerprint). */
+  function canUseApp(link) {
+    return Boolean(link) && typeof link.code === 'string' && typeof link.fp === 'string' &&
+      APP_CODE_RE.test(link.code) && FP_RE.test(link.fp);
+  }
+
+  /**
+   * The intent:// link that opens the PhoneCam app with the pairing link
+   * phonecam://pair?h=<laptop address>&p=<port>&c=<code>&f=<fingerprint>.
+   * `loc` is window.location: `origin` includes the port (:8443), `hostname` doesn't.
+   * If the app isn't installed, Chrome opens S.browser_fallback_url instead: the install
+   * page, which gets the code and fingerprint in its #hash (a hash is never sent to the
+   * server). Never offer a bare phonecam:// link: any installed app could claim that
+   * scheme and receive the single-use code.
+   */
+  function appIntentUrl(loc, code, fp) {
+    const enc = encodeURIComponent;
+    const port = loc.port || '443';
+    const fallback = `${loc.origin}/static/app.html#pair=${enc(code)}&fp=${enc(fp)}`;
+    return `intent://pair?h=${enc(loc.hostname)}&p=${enc(port)}&c=${enc(code)}&f=${enc(fp)}` +
+      `${APP_INTENT}S.browser_fallback_url=${enc(fallback)};end`;
+  }
+
+  /** A stored pending pairing link ({ code, fp, at }) if valid and fresh, else null. */
+  function pendingPairFrom(raw, nowMs) {
+    if (typeof raw !== 'string' || !raw || raw.length > 1000) return null;
+    let p;
+    try { p = JSON.parse(raw); } catch (e) { return null; }
+    if (!p || typeof p !== 'object' || !canUseApp(p)) return null;
+    const age = nowMs - p.at;
+    if (typeof p.at !== 'number' || !Number.isFinite(age) || age < 0 || age > PENDING_PAIR_MAX_AGE_MS) {
+      return null;
+    }
+    return { code: p.code, fp: p.fp, at: p.at };
+  }
+
+  /**
+   * What to do with a pairing link that opened this page (or arrived in its #hash):
+   *   'app'    - the user chose the app before: show "Continue in the PhoneCam app";
+   *              never redeem the code here
+   *   'choice' - Android and a link the app can use: ask "the PhoneCam app or this page?"
+   *   'page'   - the browser page's own flow (redeem the code here), as before the app
+   */
+  function pairLinkAction(link, opts) {
+    if (opts.useApp) return 'app';
+    if (opts.android && canUseApp(link)) return 'choice';
+    return 'page';
+  }
+
+  /** What to show when the page opens without a pairing link: 'app' | 'main' | 'pair'. */
+  function startAction(opts) {
+    if (opts.useApp) return 'app';
+    return opts.paired ? 'main' : 'pair';
+  }
+
   /** Read and validate the output format from a welcome message or from storage. */
   function sanitizeVideo(v) {
     if (!v || typeof v !== 'object') return null;
@@ -333,6 +467,15 @@
       screenLoading: $('screen-loading'),
       screenPair: $('screen-pair'),
       screenMain: $('screen-main'),
+      screenChoice: $('screen-choice'),
+      screenApp: $('screen-app'),
+      choiceApp: $('choice-app'),
+      choicePage: $('choice-page'),
+      appContinue: $('app-continue'),
+      appNoCode: $('app-no-code'),
+      appUsePage: $('app-use-page'),
+      tipApp: $('tip-app'),
+      tipAppClose: $('tip-app-close'),
       pairBusy: $('pair-busy'),
       pairMessage: $('pair-message'),
       pairRetry: $('pair-retry'),
@@ -395,6 +538,8 @@
     els.screenLoading.hidden = name !== 'loading';
     els.screenPair.hidden = name !== 'pair';
     els.screenMain.hidden = name !== 'main';
+    els.screenChoice.hidden = name !== 'choice';
+    els.screenApp.hidden = name !== 'app';
     if (name !== 'main') {
       closeSheet();
       setDim(false);
@@ -422,6 +567,11 @@
 
   function enterMain() {
     clearInterval(pairCountdownTimer);
+    if (app.useApp) {
+      // Safety net: once the app was chosen this page never connects or starts the camera.
+      showAppScreen();
+      return;
+    }
     showScreen('main');
     conn.disconnectedSince = now();
     cam.wanted = app.settings.autoStart;
@@ -440,19 +590,124 @@
   // ================================================================== pairing
 
   /**
-   * Take a pairing code from #pair=CODE and remove it from the address bar and history
-   * at once (the query string, e.g. ?test=1, is kept). Returns the code, '' for a
-   * malformed one, or null when there is none.
+   * Take a pairing link (#pair=CODE or #pair=CODE&fp=FP) from the address and remove it
+   * from the address bar and history at once (the query string, e.g. ?test=1, is kept).
+   * Returns { code, fp } (see parsePairHash), or null when there is none.
    */
-  function takePairCodeFromUrl() {
-    const match = /^#pair=([^&]*)/.exec(location.hash || '');
-    if (!match) return null;
+  function takePairLinkFromUrl() {
+    const link = parsePairHash(location.hash || '');
+    if (!link) return null;
     try {
       history.replaceState(null, '', `/${location.search}`);
     } catch (e) { /* very old browser: the code stays visible, pairing still works */ }
-    let code = '';
-    try { code = decodeURIComponent(match[1]).trim(); } catch (e) { code = ''; }
-    return code.length > 0 && code.length <= 200 ? code : '';
+    return link;
+  }
+
+  /** Leave the main screen for a pairing step: camera and connection off first. */
+  function leaveMain() {
+    if (app.screen !== 'main') return;
+    cam.wanted = false;
+    teardownConnection();
+    stopCamera();
+    clearAllNotices();
+  }
+
+  // ------------------------------------------------- the PhoneCam app for Android
+
+  function savePendingPair(link) {
+    const pending = { code: link.code, fp: link.fp, at: Date.now() };
+    app.pendingPair = pending;
+    tabStorage.set(PENDING_PAIR_KEY, JSON.stringify(pending));
+  }
+
+  function loadPendingPair() {
+    const raw = tabStorage.get(PENDING_PAIR_KEY);
+    const stored = pendingPairFrom(raw, Date.now());
+    if (stored) return stored;
+    if (raw !== null) tabStorage.remove(PENDING_PAIR_KEY);    // expired or damaged
+    const memory = app.pendingPair && pendingPairFrom(JSON.stringify(app.pendingPair), Date.now());
+    if (!memory) app.pendingPair = null;
+    return memory || null;
+  }
+
+  function clearPendingPair() {
+    app.pendingPair = null;
+    tabStorage.remove(PENDING_PAIR_KEY);
+  }
+
+  /** Remember (in this browser) that the user wants the app, not this page. */
+  function chooseApp() {
+    app.useApp = true;
+    storage.set(STORAGE_KEYS.useApp, '1');
+  }
+
+  /** "Use the PhoneCam app (recommended)" or "Use this browser page"? */
+  function showChoiceScreen() {
+    const pending = loadPendingPair();
+    if (!pending) {
+      // Can't happen in practice (the link was just saved); fall back to the page's flow.
+      handlePairCode('');
+      return;
+    }
+    els.choiceApp.href = appIntentUrl(location, pending.code, pending.fp);
+    showScreen('choice');
+  }
+
+  /**
+   * The user chose the app: "Continue in the PhoneCam app" (with the pending pairing link,
+   * if this tab still has a fresh one) and "Use this page instead". Nothing here pairs,
+   * connects or starts the camera.
+   */
+  function showAppScreen() {
+    const pending = loadPendingPair();
+    if (pending) els.appContinue.href = appIntentUrl(location, pending.code, pending.fp);
+    else els.appContinue.removeAttribute('href');
+    els.appContinue.hidden = !pending;
+    els.appNoCode.hidden = Boolean(pending);
+    showScreen('app');
+  }
+
+  /** "Use this page instead": forget the choice of the app and carry on in this page. */
+  function usePageInstead() {
+    app.useApp = false;
+    storage.remove(STORAGE_KEYS.useApp);
+    // The app may have used the pending code already (it is single use): never redeem it here.
+    clearPendingPair();
+    if (app.token) {
+      enterMain();
+    } else {
+      showPairScreen({
+        tone: 'info',
+        message: 'To use this page instead, scan the QR code in PhoneCam on the laptop again. If no code is shown, click Pair a phone there.',
+      });
+    }
+  }
+
+  /**
+   * The app was chosen in another tab (or on app.html) while this one was open: stop here
+   * too, so this tab can't take the camera or the laptop session from the app. Returns
+   * true if this page has just switched to the app screen.
+   */
+  function checkAppChosenElsewhere() {
+    if (app.useApp || !app.ready || storage.get(STORAGE_KEYS.useApp) !== '1') return false;
+    app.useApp = true;
+    leaveMain();
+    if (app.screen !== 'loading') showAppScreen();
+    return true;
+  }
+
+  /** Act on a pairing link that opened this page (or arrived in its #hash). */
+  function handlePairLink(link) {
+    const action = pairLinkAction(link, { useApp: app.useApp, android: IS_ANDROID });
+    if (action === 'page') {
+      handlePairCode(link.code);
+      return;
+    }
+    leaveMain();
+    if (canUseApp(link)) savePendingPair(link);
+    else clearPendingPair();         // an older pending code must not be offered for this link
+    if (action === 'choice') showChoiceScreen();
+    else showAppScreen();
   }
 
   async function fetchWithTimeout(url, options, timeoutMs) {
@@ -467,14 +722,9 @@
 
   async function runPairing(code) {
     clearInterval(pairCountdownTimer);
-    if (app.screen === 'main') {
-      // A new QR code was scanned into the open page: pause everything while pairing.
-      // On success (or a reused code) enterMain() connects and starts the camera again.
-      cam.wanted = false;
-      teardownConnection();
-      stopCamera();
-      clearAllNotices();
-    }
+    // A new QR code was scanned into the open page: pause everything while pairing.
+    // On success (or a reused code) enterMain() connects and starts the camera again.
+    leaveMain();
     showPairScreen({ busy: true });
     const name = await guessDeviceName();
     let res;
@@ -620,7 +870,7 @@
   // ================================================================== connection
 
   function connect() {
-    if (!app.token) return;
+    if (!app.token || app.useApp || checkAppChosenElsewhere()) return;
     clearTimeout(conn.retryTimer);
     clearTimeout(conn.connectTimer);
     clearInterval(conn.pingTimer);
@@ -1680,6 +1930,8 @@
   function onPageVisible() {
     if (!app.ready || document.visibilityState === 'hidden') return;
     app.pageHidden = false;
+    if (checkAppChosenElsewhere()) return;
+    if (app.screen === 'app') showAppScreen();     // the pending code may have expired meanwhile
     if (app.screen !== 'main') return;
     if (conn.status === 'retrying') {
       connectNow();   // don't wait for the backoff timer
@@ -1734,6 +1986,7 @@
     renderConnection();
     renderPreview();
     renderControls();
+    renderAppTip();
     renderStatus();
     renderDim();
     updateTip();
@@ -1805,6 +2058,11 @@
     else if (app.settings.deviceId) which = 'Chosen in Settings';
     setText(els.switchValue, which);
     setText(els.rotateValue, `${app.settings.rotation}${DEGREE}`);
+  }
+
+  /** Android: a small tip that the PhoneCam app keeps working in the background. */
+  function renderAppTip() {
+    els.tipApp.hidden = !IS_ANDROID || app.appTipDismissed;
   }
 
   function renderDim() {
@@ -2036,6 +2294,31 @@
       if (pairRetryHandler) pairRetryHandler();
     });
 
+    // The PhoneCam app for Android. choice-app and app-continue are real links (an <a>
+    // with the intent:// href; a <form> would be blocked by the CSP's form-action 'none').
+    // The click only records the choice; the link itself opens the app.
+    els.choiceApp.addEventListener('click', () => {
+      chooseApp();
+      // Let the link open the app first, then this tab shows "Continue in the PhoneCam app".
+      setTimeout(showAppScreen, 0);
+    });
+    els.choicePage.addEventListener('click', () => {
+      const pending = loadPendingPair();
+      clearPendingPair();        // redeemed by this page now (or expired): never offer it to the app
+      handlePairCode(pending ? pending.code : '');
+    });
+    els.appContinue.addEventListener('click', chooseApp);
+    els.appUsePage.addEventListener('click', usePageInstead);
+    els.tipAppClose.addEventListener('click', () => {
+      app.appTipDismissed = true;
+      storage.set(STORAGE_KEYS.appTipDismissed, '1');
+      renderAppTip();
+    });
+    // localStorage changed in another tab (e.g. the app was chosen there).
+    window.addEventListener('storage', (event) => {
+      if (event.key === STORAGE_KEYS.useApp || event.key === null) checkAppChosenElsewhere();
+    });
+
     els.btnStart.addEventListener('click', () => {
       if (cam.running || cam.starting) userStopCamera();
       else userStartCamera();
@@ -2132,6 +2415,8 @@
     });
     window.addEventListener('pagehide', onPageHidden);
     window.addEventListener('pageshow', (event) => {
+      // The app may have been chosen in another tab while this page sat in the cache.
+      checkAppChosenElsewhere();
       if (event.persisted && app.screen === 'main' && conn.status !== 'stopped' &&
           (!conn.ws || conn.ws.readyState !== WebSocket.OPEN)) {
         connectNow();   // restored from the back/forward cache: the old socket is gone
@@ -2144,9 +2429,9 @@
     // A QR code scanned while this page is already open may only change the #hash
     // (the browser reuses the tab without reloading).
     window.addEventListener('hashchange', () => {
-      const code = takePairCodeFromUrl();
-      if (code === null || (code === '' && app.token && app.screen === 'main')) return;
-      handlePairCode(code);
+      const link = takePairLinkFromUrl();
+      if (link === null || (link.code === '' && app.token && app.screen === 'main')) return;
+      handlePairLink(link);
     });
   }
 
@@ -2163,6 +2448,8 @@
     app.settings = loadSettings();
     app.token = storage.get(STORAGE_KEYS.token) || null;
     app.device = app.token ? loadDevice() : null;
+    app.useApp = storage.get(STORAGE_KEYS.useApp) === '1';
+    app.appTipDismissed = storage.get(STORAGE_KEYS.appTipDismissed) === '1';
     tx.quality = chosenQuality();
     els.video.muted = true;
     wireEvents();
@@ -2175,17 +2462,31 @@
       return;
     }
 
-    const code = takePairCodeFromUrl();
-    if (code !== null) handlePairCode(code);
-    else if (app.token) enterMain();
+    const link = takePairLinkFromUrl();
+    if (link !== null) {
+      handlePairLink(link);
+      return;
+    }
+    const action = startAction({ useApp: app.useApp, paired: Boolean(app.token) });
+    if (action === 'app') showAppScreen();
+    else if (action === 'main') enterMain();
     else showPairScreen();
   }
 
-  /** Act on a #pair=CODE link: '' means the link was damaged. */
+  /** The browser page's own pairing flow for a code ('' means the link was damaged). */
   function handlePairCode(code) {
     if (code) runPairing(code);
     else if (app.token) enterMain();
     else showPairScreen({ tone: 'error', message: INVALID_CODE_MESSAGE });
+  }
+
+  // Node.js (tests/test_phone_web.py) loads this file to test the pure helpers above. In
+  // a browser `document` always exists, so this never runs there.
+  if (typeof document === 'undefined') {
+    if (typeof module === 'object' && module) {
+      module.exports = { parsePairHash, canUseApp, appIntentUrl, pendingPairFrom, pairLinkAction, startAction };
+    }
+    return;
   }
 
   // Read-only status for automated tests on the laptop (no token or other secrets).
@@ -2194,6 +2495,7 @@
       screen: app.screen,
       testMode: app.testMode,
       paired: Boolean(app.token),
+      useApp: app.useApp,
       connection: conn.status,
       welcomed: conn.welcomed,
       camera: cam.running ? 'on' : cam.starting ? 'starting' : 'off',

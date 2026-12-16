@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Buttons in sentence case: easier to read than the platform's ALL CAPS. -->
+    <style name="Widget.PhoneCam.Button" parent="android:Widget.Material.Button">
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <!-- The big Start sending / Stop button and other main actions (filled with the accent). -->
+    <style name="Widget.PhoneCam.Button.Primary" parent="android:Widget.Material.Button.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:textSize">18sp</item>
+    </style>
+
+    <!-- Secondary actions (text only, in the accent colour). -->
+    <style name="Widget.PhoneCam.Button.Text" parent="android:Widget.Material.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <!-- A card of the main screen. -->
+    <style name="PhoneCam.Card" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">16dp</item>
+    </style>
+
+    <style name="PhoneCam.CardTitle" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:textAppearance">@android:style/TextAppearance.Material.Title</item>
+    </style>
+
+    <style name="PhoneCam.Body" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textAppearance">@android:style/TextAppearance.Material.Body1</item>
+    </style>
+
+    <style name="PhoneCam.Caption" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:textAppearance">@android:style/TextAppearance.Material.Caption</item>
+    </style>
+
+    <!-- The label above a drop-down setting. -->
+    <style name="PhoneCam.SettingLabel" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:textAppearance">@android:style/TextAppearance.Material.Body2</item>
+    </style>
+
+    <style name="PhoneCam.Setting" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+</resources>

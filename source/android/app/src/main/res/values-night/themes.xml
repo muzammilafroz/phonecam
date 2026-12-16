@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.PhoneCam" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/phonecam_blue</item>
+        <item name="android:colorAccent">@color/phonecam_blue</item>
+        <item name="android:colorBackground">@color/screen_background</item>
+        <item name="android:windowBackground">@color/screen_background</item>
+        <item name="android:buttonStyle">@style/Widget.PhoneCam.Button</item>
+    </style>
+</resources>

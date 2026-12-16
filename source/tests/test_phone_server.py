@@ -101,12 +101,13 @@ class Env:
     web_dir: Path
     clock: list = field(default_factory=lambda: [1_000_000.0])
     notices: list = field(default_factory=list)
+    apk_path: Path | None = None          # /app/PhoneCam.apk (not created by the fixture)
 
     def build(self) -> web.Application:
         return build_phone_app(state=self.state, devices=self.devices, pairing=self.pairing,
                                sink=self.sink, peer_filter=self.peer_filter, cfg=self.cfg,
                                hostname=HOSTNAME, web_dir=self.web_dir,
-                               notify=self.notices.append)
+                               notify=self.notices.append, apk_path=self.apk_path)
 
 
 @pytest.fixture(autouse=True)
@@ -136,7 +137,7 @@ def env(tmp_path) -> Env:
     cfg = Config(width=1280, height=720, fps=30)
     return Env(tmp_path=tmp_path, state=state, devices=devices, pairing=pairing,
                sink=FakeSink(state), peer_filter=FakePeerFilter(), cfg=cfg,
-               web_dir=web_dir, clock=clock)
+               web_dir=web_dir, clock=clock, apk_path=tmp_path / "web" / "android" / "PhoneCam.apk")
 
 
 @contextlib.asynccontextmanager
@@ -441,6 +442,162 @@ async def test_default_web_dir_is_config_web_dir(env, monkeypatch):
     async with TestClient(TestServer(app)) as client:
         resp = await client.get("/")
         assert resp.status == 200 and "PhoneCam test" in await resp.text()
+
+
+# ============================================================ Android app (APK)
+APK_BYTES = b"PK\x03\x04" + bytes(range(256)) * 300        # stands in for a real APK
+
+
+def write_apk(env: Env, data: bytes = APK_BYTES) -> Path:
+    assert env.apk_path is not None
+    env.apk_path.parent.mkdir(parents=True, exist_ok=True)
+    env.apk_path.write_bytes(data)
+    return env.apk_path
+
+
+@pytest.mark.asyncio
+async def test_apk_download(env):
+    write_apk(env)
+    async with serve(env) as (client, _app):
+        resp = await client.get("/app/PhoneCam.apk")
+        assert resp.status == 200
+        assert resp.headers["Content-Type"] == "application/vnd.android.package-archive"
+        assert resp.headers["Content-Disposition"] == 'attachment; filename="PhoneCam.apk"'
+        assert resp.headers["Content-Length"] == str(len(APK_BYTES))
+        assert await resp.read() == APK_BYTES
+        assert_security_headers(resp, client)          # incl. nosniff and Cache-Control: no-store
+
+
+@pytest.mark.asyncio
+async def test_apk_head_gives_the_size_without_the_body(env):
+    write_apk(env)
+    async with serve(env) as (client, _app):
+        resp = await client.head("/app/PhoneCam.apk")
+        assert resp.status == 200
+        assert resp.headers["Content-Length"] == str(len(APK_BYTES))
+        assert resp.headers["Content-Type"] == "application/vnd.android.package-archive"
+        assert await resp.read() == b""
+        assert_security_headers(resp, client)
+
+
+@pytest.mark.asyncio
+async def test_apk_missing_is_404(env):
+    async with serve(env) as (client, _app):
+        for method in ("GET", "HEAD"):
+            resp = await client.request(method, "/app/PhoneCam.apk")
+            assert resp.status == 404, method
+            assert resp.headers["Content-Type"].startswith("text/plain")
+            assert_security_headers(resp, client)
+    env.apk_path.mkdir(parents=True)                 # a folder by that name isn't served either
+    async with serve(env) as (client, _app):
+        assert (await client.get("/app/PhoneCam.apk")).status == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/app/phonecam.apk", "/app/PhoneCam.apk/", "/app/",
+                                  "/app/..%2Fphone%2Findex.html", "/static/PhoneCam.apk"])
+async def test_apk_only_at_its_exact_path(env, path):
+    write_apk(env)
+    (env.web_dir / "PhoneCam.apk").write_bytes(APK_BYTES)    # .apk is never a static file
+    async with serve(env) as (client, _app):
+        resp = await client.get(URL(path, encoded=True))
+        assert resp.status == 404
+        assert await resp.read() != APK_BYTES
+
+
+@pytest.mark.asyncio
+async def test_apk_post_not_allowed(env):
+    write_apk(env)
+    async with serve(env) as (client, _app):
+        resp = await client.post("/app/PhoneCam.apk")
+        assert resp.status == 405
+
+
+@pytest.mark.asyncio
+async def test_apk_size_cap(env, monkeypatch, caplog):
+    write_apk(env)
+    monkeypatch.setattr(phone_server, "MAX_APK_BYTES", len(APK_BYTES) - 1)
+    async with serve(env) as (client, _app):
+        with caplog.at_level(logging.WARNING, logger="phonecam.phone_server"):
+            for method in ("GET", "HEAD", "GET"):
+                assert (await client.request(method, "/app/PhoneCam.apk")).status == 404, method
+    too_big = [r for r in caplog.records if "larger than" in r.getMessage()]
+    assert len(too_big) == 1, "the warning is logged once, not on every request"
+    monkeypatch.setattr(phone_server, "MAX_APK_BYTES", len(APK_BYTES))
+    async with serve(env) as (client, _app):
+        assert (await client.get("/app/PhoneCam.apk")).status == 200
+
+
+@pytest.mark.asyncio
+async def test_apk_is_checked_off_the_event_loop(env, monkeypatch):
+    write_apk(env)
+    loop_threads: list[int] = []
+    real = phone_server._apk_size
+
+    def spy(path):
+        loop_threads.append(threading.get_ident())
+        return real(path)
+    monkeypatch.setattr(phone_server, "_apk_size", spy)
+    async with serve(env) as (client, _app):
+        assert (await client.get("/app/PhoneCam.apk")).status == 200
+        assert (await client.head("/app/PhoneCam.apk")).status == 200
+    assert len(loop_threads) == 2 and threading.get_ident() not in loop_threads
+
+
+@pytest.mark.asyncio
+async def test_apk_download_can_resume(env):
+    """Range requests: Chrome can resume a download the hotspot interrupted."""
+    write_apk(env)
+    async with serve(env) as (client, _app):
+        resp = await client.get("/app/PhoneCam.apk", headers={"Range": "bytes=1000-"})
+        assert resp.status == 206
+        assert resp.headers["Content-Range"] == f"bytes 1000-{len(APK_BYTES) - 1}/{len(APK_BYTES)}"
+        assert resp.headers["Content-Type"] == "application/vnd.android.package-archive"
+        assert await resp.read() == APK_BYTES[1000:]
+
+
+@pytest.mark.asyncio
+async def test_apk_blocked_by_the_peer_filter(env):
+    write_apk(env)
+    env.peer_filter.allow = False
+    async with serve(env) as (client, _app):
+        resp = await client.get("/app/PhoneCam.apk")
+        assert resp.status == 403
+        assert APK_BYTES not in await resp.read()
+
+
+@pytest.mark.asyncio
+async def test_default_apk_path_is_config_web_dir(env, monkeypatch):
+    web_root = env.tmp_path / "default-web"
+    (web_root / "android").mkdir(parents=True)
+    (web_root / "android" / "PhoneCam.apk").write_bytes(APK_BYTES)
+    monkeypatch.setattr(phone_server.config, "WEB_DIR", web_root)
+    app = build_phone_app(state=env.state, devices=env.devices, pairing=env.pairing,
+                          sink=env.sink, peer_filter=env.peer_filter, cfg=env.cfg,
+                          hostname=HOSTNAME, web_dir=env.web_dir)
+    async with TestClient(TestServer(app)) as client:
+        resp = await client.get("/app/PhoneCam.apk")
+        assert resp.status == 200 and await resp.read() == APK_BYTES
+
+
+@pytest.mark.asyncio
+async def test_real_phone_pages_are_served(env):
+    """The real web/phone files, including the app install page and its script."""
+    app = build_phone_app(state=env.state, devices=env.devices, pairing=env.pairing,
+                          sink=env.sink, peer_filter=env.peer_filter, cfg=env.cfg,
+                          hostname=HOSTNAME)
+    async with TestClient(TestServer(app)) as client:
+        for path, ctype, needle in [
+            ("/", "text/html; charset=utf-8", "/static/app.js"),
+            ("/static/app.html", "text/html; charset=utf-8", "/static/app-install.js"),
+            ("/static/app-install.js", "text/javascript; charset=utf-8", "phonecam.v1.pendingPair"),
+            ("/static/app.js", "text/javascript; charset=utf-8", "phonecam.v1.useApp"),
+        ]:
+            resp = await client.get(path)
+            assert resp.status == 200, path
+            assert resp.headers["Content-Type"] == ctype, path
+            assert needle in await resp.text(), path
+            assert_security_headers(resp, client)
 
 
 @pytest.mark.asyncio
@@ -799,6 +956,8 @@ async def test_server_shutdown_says_bye_and_stops_worker(env):
 async def test_real_tls_server(env, monkeypatch):
     monkeypatch.setattr(security, "list_local_ipv4", lambda: [])
     cert = security.ensure_certificate(env.tmp_path / "tls", "test-laptop")
+    big_apk = bytes(range(256)) * 4096 + b"end"          # 1 MB: several chunks over TLS
+    write_apk(env, big_apk)
     _device, token = env.devices.add("TLS phone")
     runner = web.AppRunner(env.build())
     await runner.setup()
@@ -819,6 +978,8 @@ async def test_real_tls_server(env, monkeypatch):
                 assert resp.headers["Content-Security-Policy"].count(f"wss://127.0.0.1:{port}") == 1
             async with http.get(f"{base}/api/info", ssl=verify_ctx) as resp:
                 assert resp.status == 200
+            async with http.get(f"{base}/app/PhoneCam.apk", ssl=verify_ctx) as resp:
+                assert resp.status == 200 and await resp.read() == big_apk
             _reader, writer = await asyncio.open_connection("127.0.0.1", port, ssl=verify_ctx)
             try:
                 assert writer.get_extra_info("ssl_object").version() in ("TLSv1.2", "TLSv1.3")

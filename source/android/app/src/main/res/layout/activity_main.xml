@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The main screen and the "Keep PhoneCam running" help screen, one visible at a time (the help
+    screen is an in-app sub-screen: Back, also the predictive back gesture, returns to the main one).
+-->
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <include layout="@layout/screen_main" />
+
+    <include layout="@layout/screen_help" />
+</merge>

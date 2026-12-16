@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Platform Material theme (no Material Components library). Dark mode: values-night. -->
+    <style name="Theme.PhoneCam" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/phonecam_blue</item>
+        <item name="android:colorAccent">@color/phonecam_blue</item>
+        <item name="android:colorBackground">@color/screen_background</item>
+        <item name="android:windowBackground">@color/screen_background</item>
+        <item name="android:buttonStyle">@style/Widget.PhoneCam.Button</item>
+    </style>
+</resources>
