@@ -103,8 +103,10 @@ verification needs, see below).
 
 Then:
 
-1. Store the four values as secrets of the environment that runs `build_apk.sh` (for example
-   your cloud development environment's secret settings). Copy each value exactly.
+1. Make the four values **environment variables** of the machine or environment that runs
+   `build_apk.sh`, copying each value exactly. In a Claude Code cloud environment, use its
+   environment variables, not its network secrets: network secrets are only added to HTTP
+   requests and never reach the script.
 2. **Back up the folder** (a USB stick, a password manager). Android installs an update only if
    it is signed with the same key as the installed app: if the key is lost, every phone must
    uninstall PhoneCam before it can install a newer build.
