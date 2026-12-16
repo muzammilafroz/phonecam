@@ -242,7 +242,7 @@ class StreamService : LifecycleService() {
             PhoneCamStore.TokenRead.Unreadable, PhoneCamStore.TokenRead.Missing -> {
                 // The key was invalidated or the data restored from elsewhere: pair again.
                 store.forgetPairing()
-                failStart(StartProblem.NOT_PAIRED, status = Status.PAIR_AGAIN, stopReason = StopReason.PAIR_AGAIN)
+                failStart(StartProblem.PAIRING_LOST, status = Status.PAIR_AGAIN)
                 return
             }
         }

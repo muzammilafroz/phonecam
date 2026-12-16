@@ -138,7 +138,7 @@ object MainScreen {
         val reason = state.stopReason ?: input.lastStopReason
         val line: Line = when {
             problem == StartProblem.NO_CAMERA_PERMISSION || problem == StartProblem.FOREGROUND_NOT_ALLOWED ||
-                problem == StartProblem.PAIRING_UNREADABLE_NOW ->
+                problem == StartProblem.PAIRING_UNREADABLE_NOW || problem == StartProblem.PAIRING_LOST ->
                 problemLine(problem, input.cameraPermanentlyDenied)
             !input.paired -> when (reason) {
                 StopReason.PAIR_AGAIN -> Line.Message(R.string.status_pair_again)
@@ -170,6 +170,7 @@ object MainScreen {
             Line.Message(if (permanentlyDenied) R.string.main_camera_needed_settings else R.string.main_camera_needed)
         StartProblem.FOREGROUND_NOT_ALLOWED -> Line.Message(R.string.main_start_not_allowed)
         StartProblem.PAIRING_UNREADABLE_NOW -> Line.Message(R.string.main_pairing_unreadable_now)
+        StartProblem.PAIRING_LOST -> Line.Message(R.string.main_pairing_lost)
     }
 
     /** The line for a session that ended on its own (null after the user's own Stop, or none). */

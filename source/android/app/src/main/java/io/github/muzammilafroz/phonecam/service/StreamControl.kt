@@ -78,6 +78,13 @@ enum class StartProblem {
      * pairing is kept; "Tap Start sending to try again."
      */
     PAIRING_UNREADABLE_NOW,
+
+    /**
+     * The saved pairing can never be read again (the keystore key was invalidated, or the data
+     * came from elsewhere). It has been deleted: "Pair again" (brief 5.2), without blaming the
+     * laptop, which still knows this phone.
+     */
+    PAIRING_LOST,
 }
 
 /** Live numbers while streaming (brief 5.6 status line and diagnostics). */

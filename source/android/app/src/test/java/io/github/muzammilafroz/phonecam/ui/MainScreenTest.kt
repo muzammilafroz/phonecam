@@ -47,10 +47,13 @@ class MainScreenTest {
         val m = MainScreen.model(input(ended, paired = false))
         assertEquals(Line.Message(R.string.status_pair_again), m.status)
         assertTrue(m.showPairingSteps)
-        // Also from the stored reason after a restart, and for an unreadable token.
+        // Also from the stored reason after a restart.
         assertEquals(Line.Message(R.string.status_pair_again), MainScreen.model(input(paired = false, lastStopReason = StopReason.PAIR_AGAIN)).status)
-        val unreadable = StreamUiState(status = Status.PAIR_AGAIN, stopReason = StopReason.PAIR_AGAIN, startProblem = StartProblem.NOT_PAIRED)
-        assertEquals(Line.Message(R.string.status_pair_again), MainScreen.model(input(unreadable, paired = false)).status)
+        // A saved pairing that can never be read again: pair again, without blaming the laptop.
+        val lost = StreamUiState(status = Status.PAIR_AGAIN, startProblem = StartProblem.PAIRING_LOST)
+        val lostModel = MainScreen.model(input(lost, paired = false))
+        assertEquals(Line.Message(R.string.main_pairing_lost), lostModel.status)
+        assertTrue(lostModel.showPairingSteps)
         assertEquals(
             Line.Message(R.string.status_cert_changed),
             MainScreen.model(input(paired = false, lastStopReason = StopReason.CERTIFICATE_CHANGED)).status,

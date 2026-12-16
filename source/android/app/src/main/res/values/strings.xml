@@ -65,6 +65,7 @@
     <string name="main_camera_needed">PhoneCam needs the camera to send video. Tap Start sending and allow the camera.</string>
     <string name="main_camera_needed_settings">PhoneCam needs the camera. Android won\'t ask again: open PhoneCam\'s app settings, allow the camera under Permissions, then come back and tap Start sending.</string>
     <string name="main_start_not_allowed">Android didn\'t let PhoneCam start. Tap Start sending again.</string>
+    <string name="main_pairing_lost">PhoneCam can\'t read its saved pairing any more (this can happen after a phone backup is restored or its security settings change). Pair again.</string>
     <string name="main_pairing_unreadable_now">PhoneCam couldn\'t read its saved pairing just now. Tap Start sending to try again. If this keeps happening, tap Forget this laptop and pair again.</string>
     <!-- The main screen's status line (brief 5.6); the notification keeps its own wording (5.2). -->
     <string name="main_connected">Connected to %1$s</string>

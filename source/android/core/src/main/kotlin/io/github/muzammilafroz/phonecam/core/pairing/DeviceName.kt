@@ -1,6 +1,7 @@
 package io.github.muzammilafroz.phonecam.core.pairing
 
 import io.github.muzammilafroz.phonecam.core.Text
+import java.text.Normalizer
 
 /** The names the app sends to the laptop (brief 4.2, 4.3). */
 object DeviceName {
@@ -15,16 +16,23 @@ object DeviceName {
      * The name shown in the laptop's "Paired phones" list: the user-set device name
      * (`Settings.Global.DEVICE_NAME`) if it isn't blank, else "<manufacturer> <model>" (or just
      * the model when it already starts with the manufacturer, to avoid "samsung Samsung
-     * SM-…"). Control and format characters are dropped, whitespace collapsed, the result cut
-     * to 54 characters (code points, never splitting a surrogate pair), then " (app)" is
-     * appended so the user can tell the app's entry from the browser's.
+     * SM-…"). Control and format characters are dropped, whitespace collapsed, the result
+     * normalised to NFC, cut to 54 characters (code points, never splitting a surrogate pair),
+     * then " (app)" is appended so the user can tell the app's entry from the browser's.
+     *
+     * NFC before cutting, because the laptop (`security.sanitize_device_name`) normalises to
+     * NFC and then cuts at 60: a few characters (for example U+0958, Devanagari "qa") become
+     * two code points in NFC, so counted before normalisation they would make the name longer
+     * than 60 on the laptop, and its cut would eat " (app)". The name sent is already NFC, so
+     * the laptop's normalisation leaves it as it is.
      */
     @JvmStatic
     fun forLaptop(userSetName: String?, manufacturer: String, model: String): String {
-        var base = Text.clean(userSetName ?: "")
+        fun tidy(s: String) = Normalizer.normalize(Text.clean(s), Normalizer.Form.NFC)
+        var base = tidy(userSetName ?: "")
         if (base.isEmpty()) {
-            val maker = Text.clean(manufacturer)
-            val mdl = Text.clean(model)
+            val maker = tidy(manufacturer)
+            val mdl = tidy(model)
             base = when {
                 mdl.isEmpty() -> maker
                 maker.isEmpty() || mdl.startsWith(maker, ignoreCase = true) -> mdl

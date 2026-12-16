@@ -122,9 +122,10 @@ def test_install_page_content():
         "Open the PhoneCam app",
         "Codes from <b>Pair a phone</b> last 3 minutes, often less than an install takes. If the "
         "app says the code has expired, click <b>Pair a phone</b> on the laptop, scan the new "
-        "code and tap <b>Use the PhoneCam app</b> (it's installed now).",
+        # The page remembers the app choice, so the next scan shows "Continue in the PhoneCam app".
+        "code and tap <b>Continue in the PhoneCam app</b>.",
         "on the laptop, click <b>Pair a phone</b>, scan the code with this phone's camera and "
-        "tap <b>Use the PhoneCam app</b>",
+        "tap <b>Use the PhoneCam app</b> (or <b>Continue in the PhoneCam app</b>)",
         # Chrome's "Desktop site" (the default on many tablets) hides "Android" from the page.
         "turn off <b>Desktop site</b> in Chrome's menu",
         # Most visitors chose the app already: "/" then shows the app screen first.

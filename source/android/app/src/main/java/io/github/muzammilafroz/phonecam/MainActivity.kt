@@ -53,6 +53,8 @@ import io.github.muzammilafroz.phonecam.service.StreamNotifications
 import io.github.muzammilafroz.phonecam.service.StreamUiState
 import io.github.muzammilafroz.phonecam.storage.PhoneCamStore
 import io.github.muzammilafroz.phonecam.storage.StreamSettings
+import io.github.muzammilafroz.phonecam.ui.AutoStartRules
+import io.github.muzammilafroz.phonecam.ui.AutoStartRules.Opened
 import io.github.muzammilafroz.phonecam.ui.CameraPermissionRules
 import io.github.muzammilafroz.phonecam.ui.MainScreen
 import io.github.muzammilafroz.phonecam.ui.MainViewModel
@@ -265,11 +267,19 @@ class MainActivity : ComponentActivity() {
         // the onRestart rule below also holds when the phone killed PhoneCam in the background
         // (or a setting changed meanwhile) and the activity comes back from its saved state:
         // back from Home or Recents counts, a rotation or a settings page PhoneCam opened not.
+        // That holds whatever the replayed intent carries: a task first opened by a pairing link
+        // or an alert gets that link or alert back at every recreation (see AutoStartRules).
         if (savedInstanceState != null) {
             userLeft = savedInstanceState.getBoolean(STATE_USER_LEFT)
             openedOtherScreen = savedInstanceState.getBoolean(STATE_OPENED_OTHER_SCREEN)
         }
-        autoStartArmed = opened == Opened.PLAIN && (savedInstanceState == null || (userLeft && !openedOtherScreen))
+        autoStartArmed = AutoStartRules.armedAtCreate(
+            opened = opened,
+            restored = savedInstanceState != null,
+            fromHistory = fromHistory,
+            userLeft = userLeft,
+            openedOtherScreen = openedOtherScreen,
+        )
         if (savedInstanceState != null) {
             userLeft = false
             openedOtherScreen = false
@@ -360,8 +370,6 @@ class MainActivity : ComponentActivity() {
         canPostNotifications = notifications.canPost()
         ignoringBattery = isIgnoringBatteryOptimizations()
     }
-
-    private enum class Opened { PLAIN, LINK, ALERT }
 
     /**
      * Reads (and removes) what [intent] carries: a pairing link (handed to the view model if
